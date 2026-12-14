@@ -25,6 +25,14 @@ Everyday files come in every format, and the usual answer is a different website
 - **Documents.** Convert between Markdown, HTML, Word, OpenDocument, RTF, EPUB and plain text.
 - **Privacy.** See the hidden data inside photos, audio and video (GPS position, camera, dates, software, tags) in plain words, then save a clean copy. JPEG, PNG and WebP are cleaned without re-compressing the picture; video and audio streams are checked packet by packet after cleaning.
 
+## Why did one order turn into two rows?
+
+A pickup note copied from another system can contain a carriage return. Earlier exports left that character unquoted when it appeared by itself. A CSV reader could then treat the second half of the note as another record.
+
+If an older export has extra rows, keep the original file and export again from that source. Reopen the new copy with **Inspect a table**. Compare the record count with the source and check that the whole note still belongs to the same order ID. A text editor can display several lines for a single valid record.
+
+[Six regression cases](tests/test_record_boundaries.py) check JSON round trips, CSV and TSV cleanup, and a table join. Run them with `python -m pytest -q tests/test_record_boundaries.py`.
+
 ## Keyboard controls
 
 Tab through the flower or use the arrow keys to move between available tools. Home and End jump to the first and last available tools. Enter or Space opens the selected tool. Tab through the options and start the conversion. After it finishes, Tab reaches the download link. Clear selection returns focus to the file picker.
