@@ -5,128 +5,160 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Convert Flower</title>
 <style>
-  :root { --bg: #14120f; --ink: #f3ece1; --muted: #a59a8a; --line: #2c2823; --card: #1c1915; }
+  :root { --tint: #8aa0ff; --glow: transparent; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: radial-gradient(1200px 700px at 50% 0%, #221e19 0%, var(--bg) 60%); color: var(--ink);
-         font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; min-height: 100vh; }
-  header { text-align: center; padding: 42px 20px 0; }
-  h1 { font: 600 44px/1.1 "Didot", "Bodoni 72", Georgia, serif; letter-spacing: .5px; margin: 0; }
-  header p { color: var(--muted); margin: 10px 0 0; }
-  main { display: grid; grid-template-columns: minmax(360px, 560px) minmax(320px, 440px); gap: 40px; justify-content: center; padding: 24px 24px 60px; }
-  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
-  svg { width: 100%; height: auto; display: block; }
-  .petal path { transition: opacity .35s, transform .35s; transform-origin: 0 0; cursor: default; }
-  .petal.off path { opacity: .14; }
-  .petal.on path { opacity: .92; cursor: pointer; }
-  .petal.on:hover path, .petal.picked path { opacity: 1; transform: scale(1.06); }
-  .petal text { font: 600 15px "Avenir Next", system-ui, sans-serif; fill: #1a1714; pointer-events: none; letter-spacing: .3px; }
-  .petal.off text { fill: #6f665a; }
-  #heart { cursor: pointer; }
-  #heart circle { transition: fill .3s; }
-  #heart.drag circle { fill: #2e2922; }
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; align-self: start; margin-top: 30px; }
-  .panel h2 { font: 600 26px "Didot", Georgia, serif; margin: 0 0 6px; }
-  .kicker { font-size: 12px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--muted); }
-  .note { color: var(--muted); font-size: 14px; }
-  .warn { color: #f2a541; font-size: 14px; }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
-  .actions button, .go { border: 1px solid var(--line); background: #24201b; color: var(--ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
-  .actions button.picked { background: var(--ink); color: #14120f; }
-  .go { background: var(--accent, #f3ece1); color: #14120f; border: 0; font-weight: 600; padding: 10px 20px; }
-  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-  input, select { width: 100%; background: #14120f; border: 1px solid var(--line); color: var(--ink); border-radius: 10px; padding: 8px 10px; font: inherit; }
-  .result { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-  .result a { color: var(--ink); display: block; margin: 6px 0; word-break: break-all; }
-  pre { white-space: pre-wrap; font: 13px/1.6 Menlo, monospace; color: var(--muted); max-height: 260px; overflow: auto; background: #14120f; padding: 10px; border-radius: 10px; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #0b0d10; color: #f2f3f5; font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; padding: 18px; }
+  .room { height: calc(100vh - 36px); min-height: 640px; border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 14px;
+          background: radial-gradient(650px 650px at 0% 50%, color-mix(in srgb, var(--glow) 11%, transparent), transparent), rgb(13, 15, 18); }
+  .toolbar { display: flex; align-items: center; gap: 14px; }
+  .toolbar h1 { font: 600 25px -apple-system, "SF Pro Display", system-ui, sans-serif; margin: 0; letter-spacing: -.2px; }
+  .toolbar .cat { font-weight: 700; font-size: 12px; color: var(--tint); }
+  .toolbar .grow { flex: 1; }
+  .btn { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); color: #f2f3f5; border-radius: 7px; padding: 5px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+  .btn:hover { background: rgba(255,255,255,.13); }
+  .x { background: none; border: 0; color: #aab; font-size: 16px; cursor: pointer; }
+  .body { flex: 1; display: flex; gap: 26px; min-height: 0; }
+  .column { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 15px; min-width: 0; }
+  .flower { position: relative; width: min(100%, calc(100vh - 230px)); aspect-ratio: 1; }
+  .flower img.art { position: absolute; inset: 0; width: 100%; height: 100%; transition: filter .2s;
+                    filter: drop-shadow(0 0 20px color-mix(in srgb, var(--glow) 24%, transparent)); }
+  .flower svg { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-mask: var(--art) center / contain no-repeat; mask: var(--art) center / contain no-repeat; }
+  .flower svg path { fill: #fff; opacity: 0; transition: opacity .15s; }
+  .flower svg path.hover { opacity: .08; }
+  .flower svg path.off { fill: #000; opacity: .5; }
+  .pill { position: absolute; transform: translate(-50%, -50%); font-weight: 700; font-size: 12px; color: #fff; padding: 5px 9px; border-radius: 999px;
+          background: rgba(0,0,0,.70); border: 1px solid rgba(255,255,255,.2); pointer-events: none; white-space: nowrap; transition: background .15s; }
+  .pill.on { background: rgba(0,0,0,.88); border-color: rgba(255,255,255,.6); }
+  .pill.dim { opacity: .45; }
+  .plus { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 14%; aspect-ratio: 1; border-radius: 50%; background: rgba(0,0,0,.8);
+          border: 1px solid rgba(255,255,255,.35); display: grid; place-items: center; font-size: 22px; font-weight: 300; color: #fff; pointer-events: none; }
+  .hit { position: absolute; inset: 0; cursor: pointer; }
+  .caption { text-align: center; color: #9aa0a8; font-size: 12px; max-width: 90%; }
+  .caption b { color: #f2f3f5; font-size: 13px; display: block; word-break: break-word; }
+  .panel { width: 350px; flex: none; background: rgba(255,255,255,.055); border: 1px solid color-mix(in srgb, var(--tint) 15%, transparent);
+           border-radius: 16px; padding: 18px; overflow: auto; backdrop-filter: blur(20px); }
+  .panel h2 { font: 600 20px -apple-system, "SF Pro Display", system-ui, sans-serif; margin: 0 0 4px; color: var(--tint); }
+  .note { color: #9aa0a8; }
+  .warn { color: #ffb547; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+  .tile { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); border-radius: 12px; padding: 11px 10px; font: inherit; font-weight: 600; color: #f2f3f5; cursor: pointer; text-align: left; }
+  .tile:hover { border-color: color-mix(in srgb, var(--tint) 60%, transparent); }
+  .tile.picked { background: color-mix(in srgb, var(--tint) 22%, transparent); border-color: var(--tint); }
+  label { display: block; font-size: 11px; color: #9aa0a8; margin: 10px 0 4px; }
+  input, select { width: 100%; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.14); color: #f2f3f5; border-radius: 8px; padding: 7px 9px; font: inherit; }
+  .go { margin-top: 12px; width: 100%; background: var(--tint); color: #08090b; border: 0; border-radius: 9px; padding: 9px; font: inherit; font-weight: 700; cursor: pointer; }
+  .result { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1); }
+  .result a { color: #f2f3f5; display: block; margin: 6px 0; word-break: break-all; }
+  pre { white-space: pre-wrap; font: 12px/1.55 "SF Mono", Menlo, monospace; color: #c9ced6; background: rgba(0,0,0,.35); padding: 10px; border-radius: 9px; overflow: auto; }
+  table.facts { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  table.facts td { overflow-wrap: anywhere; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.08); vertical-align: top; }
+  table.facts td:first-child { color: #9aa0a8; width: 48%; padding-right: 10px; }
+  table.facts tr.hot td:last-child { color: #ffb547; }
+  .footer { color: #6f7680; font-size: 11px; text-align: center; }
   input[type=file] { display: none; }
-  table.facts { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
-  table.facts td { overflow-wrap: anywhere; padding: 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-  table.facts td:first-child { color: var(--muted); width: 45%; padding-right: 12px; }
-  table.facts tr.hot td:last-child { color: #f2a541; }
+  @media (max-width: 900px) { .body { flex-direction: column; } .panel { width: auto; } .room { height: auto; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Convert Flower</h1>
-  <p>Drop a file in the heart. The petals that can work with it open.</p>
-</header>
-<main>
-  <svg id="flower" viewBox="-260 -260 520 520" aria-label="Convert Flower"></svg>
-  <section class="panel" id="panel">
-    <div class="kicker">Start here</div>
-    <h2>Drop any file</h2>
-    <p class="note">Photos, video, sound, archives, spreadsheets, data and documents. Everything stays on this computer, and originals are never changed.</p>
-  </section>
-</main>
+<div class="room" id="room">
+  <div class="toolbar">
+    <h1>Convert Flower</h1><span class="cat" id="cat"></span>
+    <span class="grow"></span>
+    <button class="btn" id="choose">Choose files</button>
+    <button class="x" id="clear" title="Clear selection" hidden>✕</button>
+  </div>
+  <div class="body">
+    <div class="column">
+      <div class="flower" id="flower">
+        <img class="art" id="art" src="/static/flower.webp" alt="Convert Flower">
+        <svg id="wedges" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+        <div id="pills"></div>
+        <div class="plus">+</div>
+        <div class="hit" id="hit"></div>
+      </div>
+      <div class="caption" id="caption">Choose a petal, or drop any file.</div>
+    </div>
+    <section class="panel" id="panel"></section>
+  </div>
+  <div class="footer">Saves a copy beside the original. Nothing leaves this computer.</div>
+</div>
 <input type="file" id="pick">
 <script>
-const NS = 'http://www.w3.org/2000/svg';
-const svg = document.getElementById('flower'), panel = document.getElementById('panel');
-let PETALS = [], file = null, chosen = null;
-const el = (tag, attrs = {}, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
-const h = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $ = id => document.getElementById(id);
+const h = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let PETALS = [], file = null, category = null, hovered = null;
+const COUNT = 7, angle = i => (-90 + i * 360 / COUNT) * Math.PI / 180;
+const FAMILY = { image: 'images', video: 'video', audio: 'audio', archive: 'archives', 'text/data': 'data', document: 'documents', text: 'data', data: 'data' };
+const WELCOME = '<h2>Drop any file</h2><p class="note">Photos, video, sound, archives, spreadsheets, data and documents. Everything stays on this computer, and every result is a new copy saved beside the original.</p>';
+
+function wedge(i) {
+  const half = Math.PI / COUNT, m = angle(i), p = (a, s) => [50 + Math.cos(a) * 50 * s, 50 + Math.sin(a) * 50 * s];
+  const pts = [p(m - half, .17)];
+  for (let k = 0; k <= 24; k++) pts.push(p(m - half + k / 24 * half * 2, .99));
+  for (let k = 24; k >= 0; k--) pts.push(p(m - half + k / 24 * half * 2, .17));
+  return 'M' + pts.map(q => q.map(v => v.toFixed(2)).join(',')).join('L') + 'Z';
+}
+function petalAt(ev) {
+  const r = $('flower').getBoundingClientRect(), x = ev.clientX - r.left - r.width / 2, y = ev.clientY - r.top - r.height / 2, R = r.width / 2;
+  const len = Math.hypot(x, y); if (len < R * .17 || len > R * .99) return null;
+  const step = 2 * Math.PI / COUNT, rel = ((Math.atan2(y, x) + Math.PI / 2 + step / 2) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+  return Math.floor(rel / step) % COUNT;
+}
+const openIds = () => file ? new Set(file.petals.map(p => p.id)) : null;
 
 function draw() {
-  svg.innerHTML = '';
-  const n = PETALS.length;
-  PETALS.forEach((p, i) => {
-    const angle = i * 360 / n;
-    const g = el('g', { class: 'petal off', transform: `rotate(${angle})`, 'data-id': p.id }, svg);
-    el('path', { d: 'M0,-70 C60,-110 70,-200 0,-246 C-70,-200 -60,-110 0,-70 Z', fill: p.color }, g);
-    const t = el('text', { x: 0, y: -160, 'text-anchor': 'middle', transform: `rotate(${-angle} 0 -160)` }, g);
-    t.textContent = p.title;
-    g.addEventListener('click', () => g.classList.contains('on') && pick(p.id));
-  });
-  const heart = el('g', { id: 'heart' }, svg);
-  el('circle', { r: 72, fill: '#221e19', stroke: '#3a342c', 'stroke-width': 2 }, heart);
-  const t1 = el('text', { y: -4, 'text-anchor': 'middle', fill: '#f3ece1', style: 'font: 600 15px Avenir Next, system-ui' }, heart);
-  const t2 = el('text', { y: 18, 'text-anchor': 'middle', fill: '#a59a8a', style: 'font: 12px Avenir Next, system-ui' }, heart);
-  t1.textContent = file ? file.name.slice(0, 18) : 'Drop a file';
-  t2.textContent = file ? (file.identify.content_families || []).join(', ') || 'unknown' : 'or click';
-  heart.addEventListener('click', () => document.getElementById('pick').click());
-  if (file) {
-    const open = new Set(file.petals.map(p => p.id));
-    svg.querySelectorAll('.petal').forEach(g => { g.classList.toggle('on', open.has(g.dataset.id)); g.classList.toggle('off', !open.has(g.dataset.id)); g.classList.toggle('picked', chosen === g.dataset.id); });
-  }
+  const open = openIds();
+  $('wedges').innerHTML = PETALS.map((p, i) => '<path d="' + wedge(i) + '" class="' + (hovered === i && (!open || open.has(p.id)) ? 'hover' : '') + (open && !open.has(p.id) ? ' off' : '') + '"/>').join('');
+  $('pills').innerHTML = PETALS.map((p, i) => '<div class="pill' + (category === p.id || hovered === i ? ' on' : '') + (open && !open.has(p.id) ? ' dim' : '') +
+    '" style="left:' + (50 + Math.cos(angle(i)) * 40) + '%;top:' + (50 + Math.sin(angle(i)) * 40) + '%">' + h(p.title) + '</div>').join('');
+  const p = PETALS.find(x => x.id === category);
+  $('art').src = p ? '/static/flower-' + p.id + '.webp' : '/static/flower.webp';
+  document.documentElement.style.setProperty('--tint', p ? p.color : '#8aa0ff');
+  document.documentElement.style.setProperty('--glow', p ? p.color : 'transparent');
+  $('cat').textContent = p ? p.title : '';
+  $('clear').hidden = !file && !category;
+  $('caption').innerHTML = file ? '<b>' + h(file.name) + '</b>' + h((file.identify.content_families || []).join(', ')) : 'Choose a petal, or drop any file.';
 }
 
 async function upload(f) {
-  panel.innerHTML = '<div class="kicker">Reading</div><h2>' + h(f.name) + '</h2><p class="note">Finding out what this file really is…</p>';
+  $('panel').innerHTML = '<h2>' + h(f.name) + '</h2><p class="note">Finding out what this file really is.</p>';
   const r = await fetch('/api/upload', { method: 'POST', headers: { 'X-Filename': encodeURIComponent(f.name) }, body: f });
-  file = await r.json(); chosen = null;
-  if (file.problem) { panel.innerHTML = '<p class="warn">' + h(file.problem) + '</p>'; return; }
-  draw();
-  const id = file.identify || {};
-  panel.innerHTML = '<div class="kicker">What it is</div><h2>' + h(file.name) + '</h2>' +
-    (id.disagreements && id.disagreements.length
-      ? '<p class="warn">' + h(id.disagreements[0]) + '</p>' + (file.renamed ? '<p class="note">' + h(file.renamed) + '</p>' : '')
-      : '<p class="note">' + h(id.summary || '') + '</p>') +
-    '<p class="note">' + file.petals.length + (file.petals.length === 1 ? ' petal' : ' petals') + ' can work with it. Pick one on the flower.</p>';
+  file = await r.json();
+  if (file.problem) { $('panel').innerHTML = '<p class="warn">' + h(file.problem) + '</p>'; file = null; return; }
+  const ids = file.petals.map(p => p.id), fam = (file.identify.content_families || [])[0];
+  category = ids.includes(FAMILY[fam]) ? FAMILY[fam] : ids.find(i => i !== 'archives') || ids[0] || null;
+  draw(); panel();
 }
 
-function pick(id) {
-  chosen = id; draw();
-  const p = PETALS.find(x => x.id === id), allowed = new Set(file.petals.find(x => x.id === id).actions);
+function panel() {
+  const p = PETALS.find(x => x.id === category);
+  if (!file) {
+    $('panel').innerHTML = '<h2>' + h(p.title) + '</h2><p class="note">Choose a file for this petal, or drop one anywhere.</p>' +
+      '<div class="tiles">' + p.actions.map(a => '<div class="tile" style="cursor:default">' + h(a.label) + '</div>').join('') + '</div><button class="go" id="browse">Choose a file</button>';
+    $('browse').onclick = () => $('pick').click(); return;
+  }
+  const id = file.identify || {};
+  const head = (id.disagreements && id.disagreements.length ? '<p class="warn">' + h(id.disagreements[0]) + '</p>' + (file.renamed ? '<p class="note">' + h(file.renamed) + '</p>' : '') : '<p class="note">' + h(id.summary || '') + '</p>');
+  if (!p) { $('panel').innerHTML = '<h2>' + h(file.name) + '</h2>' + head + '<p class="note">No petal can open this file yet.</p>'; return; }
+  const allowed = new Set((file.petals.find(x => x.id === p.id) || { actions: [] }).actions);
   const actions = p.actions.filter(a => allowed.has(a.id));
-  panel.style.setProperty('--accent', p.color);
-  panel.innerHTML = '<div class="kicker" style="color:' + p.color + '">' + h(p.title) + '</div><h2>' + h(file.name) + '</h2>' +
-    '<div class="actions">' + actions.map(a => '<button data-a="' + a.id + '">' + h(a.label) + '</button>').join('') + '</div><div id="form"></div><div id="out"></div>';
-  panel.querySelectorAll('.actions button').forEach(b => b.onclick = () => form(p, actions.find(a => a.id === b.dataset.a), b));
-  form(p, actions[0], panel.querySelector('.actions button'));
+  $('panel').innerHTML = '<h2>' + h(p.title) + '</h2>' + head + '<div class="tiles">' + actions.map(a => '<button class="tile" data-a="' + a.id + '">' + h(a.label) + '</button>').join('') + '</div><div id="form"></div><div id="out"></div>';
+  $('panel').querySelectorAll('.tile').forEach(b => b.onclick = () => form(p, actions.find(a => a.id === b.dataset.a), b));
+  if (actions[0]) form(p, actions[0], $('panel').querySelector('.tile'));
 }
 
 function form(p, a, button) {
-  panel.querySelectorAll('.actions button').forEach(b => b.classList.toggle('picked', b === button));
-  const f = document.getElementById('form');
-  f.innerHTML = a.options.map(o => '<label>' + h(o.label) + '</label>' + (o.kind === 'choice'
+  $('panel').querySelectorAll('.tile').forEach(b => b.classList.toggle('picked', b === button));
+  $('form').innerHTML = a.options.map(o => '<label>' + h(o.label) + '</label>' + (o.kind === 'choice'
       ? '<select name="' + o.name + '">' + o.choices.map(c => '<option' + (String(c) === String(o.default) ? ' selected' : '') + '>' + h(c) + '</option>').join('') + '</select>'
-      : '<input name="' + o.name + '" value="' + h(o.default) + '">')).join('') + '<p><button class="go">' + h(a.label) + '</button></p>';
-  f.querySelector('.go').onclick = async () => {
-    const options = {}; f.querySelectorAll('input,select').forEach(i => options[i.name] = i.value);
-    const out = document.getElementById('out'); out.innerHTML = '<p class="note">Working…</p>';
+      : '<input name="' + o.name + '" value="' + h(o.default) + '">')).join('') + '<button class="go">' + h(a.label) + '</button>';
+  $('form').querySelector('.go').onclick = async () => {
+    const options = {}; $('form').querySelectorAll('input,select').forEach(i => options[i.name] = i.value);
+    $('out').innerHTML = '<p class="note">Working.</p>';
     const r = await fetch('/api/run', { method: 'POST', body: JSON.stringify({ token: file.token, name: file.name, petal: p.id, action: a.id, options }) });
     const res = await r.json();
-    out.innerHTML = '<div class="result">' + (res.status === 'problem' ? '<p class="warn">' + h(res.problem) + '</p>' : '<p>' + h(res.summary || 'Done.') + '</p>') +
+    $('out').innerHTML = '<div class="result">' + (res.status === 'problem' ? '<p class="warn">' + h(res.problem) + '</p>' : '<p>' + h(res.summary || 'Done.') + '</p>') +
       (res.files || []).map(x => '<a href="' + x.url + '">↓ ' + h(x.name) + '</a>').join('') +
       (res.preview ? '<pre>' + h(res.preview) + '</pre>' : '') + facts(res.metadata || res.details || res.ranked) + '</div>';
   };
@@ -149,10 +181,21 @@ function facts(v) {
     '<table class="facts">' + shown.map(([k, x]) => '<tr' + (SENSITIVE.test(k) ? ' class="hot"' : '') + '><td>' + h(k.replace(/^(tags|other metadata) › /, '').replace(/_/g, ' ')) + '</td><td>' + h(x) + '</td></tr>').join('') + '</table>';
 }
 
-document.addEventListener('dragover', e => { e.preventDefault(); document.getElementById('heart')?.classList.add('drag'); });
-document.addEventListener('dragleave', () => document.getElementById('heart')?.classList.remove('drag'));
+$('hit').addEventListener('mousemove', e => { const i = petalAt(e); if (i !== hovered) { hovered = i; draw(); } });
+$('hit').addEventListener('mouseleave', () => { hovered = null; draw(); });
+$('hit').addEventListener('click', e => {
+  const i = petalAt(e);
+  if (i === null) return $('pick').click();
+  const open = openIds(); if (open && !open.has(PETALS[i].id)) return;
+  category = PETALS[i].id; draw(); panel();
+});
+$('choose').onclick = () => $('pick').click();
+$('clear').onclick = () => { file = null; category = null; draw(); $('panel').innerHTML = WELCOME; };
+document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) upload(f); });
-document.getElementById('pick').onchange = e => e.target.files[0] && upload(e.target.files[0]);
+$('pick').onchange = e => { if (e.target.files[0]) upload(e.target.files[0]); e.target.value = ''; };
+$('panel').innerHTML = WELCOME;
+document.documentElement.style.setProperty('--art', 'url(/static/flower.webp)');
 fetch('/api/petals').then(r => r.json()).then(p => { PETALS = p; draw(); });
 </script>
 </body>

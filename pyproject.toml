@@ -23,5 +23,5 @@ convert-flower = "convert_flower.__main__:main"
 packages = ["convert_flower", "convert_flower.bagit_vendor"]
 
 [tool.setuptools.package-data]
-convert_flower = ["static/*.html"]
+convert_flower = ["static/*.html", "static/*.webp"]
 "convert_flower.bagit_vendor" = ["*.json", "*.rst"]

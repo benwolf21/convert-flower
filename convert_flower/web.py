@@ -52,6 +52,9 @@ class Flower(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in ('/', '/index.html'):
             return self.reply(200, (STATIC / 'index.html').read_bytes(), 'text/html; charset=utf-8')
+        m = re.fullmatch(r'/static/(flower(?:-[a-z]+)?\.webp)', self.path)
+        if m and (STATIC / m.group(1)).is_file():
+            return self.reply(200, (STATIC / m.group(1)).read_bytes(), 'image/webp')
         if self.path == '/api/petals':
             return self.reply(200, petals.describe())
         m = re.fullmatch(r'/api/file/([0-9a-f]{32})/(.+)', self.path)

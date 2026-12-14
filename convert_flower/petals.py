@@ -16,13 +16,13 @@ def opt(name, label, kind='text', default='', choices=None):
 
 
 PETALS = [
-    {'id': 'images', 'title': 'Images', 'color': '#e8647c', 'accepts': IMAGE, 'run': images.run, 'actions': [
+    {'id': 'images', 'title': 'Images', 'color': '#ffab30', 'accepts': IMAGE, 'run': images.run, 'actions': [
         {'id': 'convert_format', 'label': 'Convert', 'options': [opt('to', 'To', 'choice', 'jpeg', ['jpeg', 'png', 'tiff', 'heic'])]},
         {'id': 'resize', 'label': 'Resize', 'options': [opt('width', 'Width in pixels', 'number', 1200)]},
         {'id': 'watermark', 'label': 'Watermark', 'options': [opt('text', 'Text', 'text', '© 2026'), opt('position', 'Where', 'choice', 'bottom_right', ['bottom_right', 'bottom_left', 'top_right', 'top_left', 'center'])]},
         {'id': 'optimize_png', 'label': 'Shrink PNG', 'options': []},
         {'id': 'sharpness', 'label': 'Sharpness score', 'options': []}]},
-    {'id': 'video', 'title': 'Video', 'color': '#8b6cf0', 'accepts': VIDEO, 'run': video.run, 'actions': [
+    {'id': 'video', 'title': 'Video', 'color': '#3d9bff', 'accepts': VIDEO, 'run': video.run, 'actions': [
         {'id': 'trim', 'label': 'Trim', 'options': [opt('start', 'Start', 'text', '00:00:00'), opt('end', 'End', 'text', '00:00:10')], 'only': MOVIES},
         {'id': 'compress', 'label': 'Compress', 'options': [opt('quality', 'Quality', 'choice', 'medium', ['high', 'medium', 'low'])], 'only': MOVIES},
         {'id': 'gif', 'label': 'Make a GIF', 'options': [opt('start', 'Start', 'text', '00:00:00'), opt('end', 'End', 'text', '00:00:04')], 'only': MOVIES},
@@ -32,16 +32,16 @@ PETALS = [
         {'id': 'mute', 'label': 'Remove sound', 'options': [], 'only': MOVIES},
         {'id': 'subtitle_shift', 'label': 'Shift subtitles', 'options': [opt('shift', 'Seconds (negative = earlier)', 'number', 1.5)], 'only': SUBTITLES},
         {'id': 'subtitle_convert', 'label': 'SRT ⇄ VTT', 'options': [], 'only': SUBTITLES}]},
-    {'id': 'audio', 'title': 'Audio', 'color': '#f2a541', 'accepts': AUDIO | {'.mp4', '.mov', '.m4v', '.mkv', '.webm'}, 'run': sound.run, 'actions': [
-        {'id': 'convert', 'label': 'Convert', 'options': [opt('to', 'To', 'choice', 'mp3', list(sound.CODECS))]},
-        {'id': 'checked_export', 'label': 'Checked WAV/AIFF', 'options': [opt('container', 'Format', 'choice', 'wav', ['wav', 'aiff']), opt('bits', 'Bits', 'choice', '24', ['16', '24']), opt('rate', 'Sample rate (0 keeps it)', 'number', 0)]}]},
-    {'id': 'archives', 'title': 'Archives', 'color': '#3bb3a0', 'accepts': ARCHIVE | {'*'}, 'run': archives.run, 'actions': [
+    {'id': 'archives', 'title': 'Archives', 'color': '#ff2e47', 'accepts': ARCHIVE | {'*'}, 'run': archives.run, 'actions': [
         {'id': 'extract', 'label': 'Extract safely', 'options': [], 'only': ARCHIVE},
         {'id': 'zip', 'label': 'Make a ZIP', 'options': []},
         {'id': '7z', 'label': 'Make a 7Z', 'options': []},
         {'id': 'gzip', 'label': 'Make a TAR.GZ', 'options': []},
         {'id': 'bag', 'label': 'Preserve (BagIt)', 'options': []}]},
-    {'id': 'data', 'title': 'Text & data', 'color': '#4a90e2', 'accepts': DATA, 'run': data.run, 'actions': [
+    {'id': 'privacy', 'title': 'Privacy', 'color': '#29e8ff', 'accepts': privacy.IMAGE_ENDINGS | privacy.MEDIA_ENDINGS, 'run': privacy.run, 'actions': [
+        {'id': 'inspect', 'label': 'See hidden data', 'options': []},
+        {'id': 'clean', 'label': 'Save a clean copy', 'options': [], 'only': {'.jpg', '.jpeg', '.png', '.webp'} | privacy.MEDIA_ENDINGS}]},
+    {'id': 'data', 'title': 'Text & data', 'color': '#ffc433', 'accepts': DATA, 'run': data.run, 'actions': [
         {'id': 'clean_csv', 'label': 'Clean a CSV', 'options': [], 'only': {'.csv', '.tsv'}},
         {'id': 'inspect_table', 'label': 'Inspect a table', 'options': [], 'only': {'.csv', '.tsv'}},
         {'id': 'csv_to_json', 'label': 'CSV to JSON', 'options': [], 'only': {'.csv', '.tsv'}},
@@ -54,11 +54,11 @@ PETALS = [
         {'id': 'xml_to_json', 'label': 'XML to JSON', 'options': [], 'only': {'.xml'}},
         {'id': 'unique_lines', 'label': 'Remove duplicate lines', 'options': [], 'only': {'.txt'}},
         {'id': 'count_words', 'label': 'Count words', 'options': [], 'only': {'.txt'}}]},
-    {'id': 'documents', 'title': 'Documents', 'color': '#c9a27e', 'accepts': DOCS, 'run': documents.run, 'actions': [
+    {'id': 'documents', 'title': 'Documents', 'color': '#b34dff', 'accepts': DOCS, 'run': documents.run, 'actions': [
         {'id': 'convert', 'label': 'Convert', 'options': [opt('to', 'To', 'choice', 'docx', list(documents.PANDOC_OUT))]}]},
-    {'id': 'privacy', 'title': 'Privacy', 'color': '#5cbf8a', 'accepts': privacy.IMAGE_ENDINGS | privacy.MEDIA_ENDINGS, 'run': privacy.run, 'actions': [
-        {'id': 'inspect', 'label': 'See hidden data', 'options': []},
-        {'id': 'clean', 'label': 'Save a clean copy', 'options': [], 'only': {'.jpg', '.jpeg', '.png', '.webp'} | privacy.MEDIA_ENDINGS}]},
+    {'id': 'audio', 'title': 'Audio', 'color': '#3aff94', 'accepts': AUDIO | {'.mp4', '.mov', '.m4v', '.mkv', '.webm'}, 'run': sound.run, 'actions': [
+        {'id': 'convert', 'label': 'Convert', 'options': [opt('to', 'To', 'choice', 'mp3', list(sound.CODECS))]},
+        {'id': 'checked_export', 'label': 'Checked WAV/AIFF', 'options': [opt('container', 'Format', 'choice', 'wav', ['wav', 'aiff']), opt('bits', 'Bits', 'choice', '24', ['16', '24']), opt('rate', 'Sample rate (0 keeps it)', 'number', 0)]}]},
 ]
 BY_ID = {p['id']: p for p in PETALS}
 
