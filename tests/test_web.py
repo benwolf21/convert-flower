@@ -83,3 +83,43 @@ def test_overlapping_actions_cannot_mix_download_lists(request_local, monkeypatc
             release.set()
         assert [f['name'] for f in json.loads(pending.result()[2])['files']] == ['first.wav']
     assert [f['name'] for f in json.loads(submit('second')[2])['files']] == ['second.wav']
+
+
+@pytest.mark.parametrize('extension,delimiter', [('csv', ','), ('tsv', '\t')])
+@pytest.mark.parametrize('break_text', ['\r', '\r\n', '\n'])
+def test_spreadsheet_download_preserves_cells(request_local, extension, delimiter, break_text):
+    """Check the real downloaded workbook, including the text an XML reader sees."""
+    import csv
+    import io
+    from xml.etree import ElementTree
+    from zipfile import ZipFile
+
+    rows = [
+        ['account', 'pickup' + break_text + 'note', 'reference'],
+        ['00017', ' Étage 2' + break_text + 'A & B <north> ', '=1+2'],
+        ['00018', 'Desk "C", west', ''],
+        ['00019', 'Literal &#13; stays text', 'A-42'],
+    ]
+    stream = io.StringIO(newline='')
+    csv.writer(stream, delimiter=delimiter).writerows(rows)
+    source = stream.getvalue().encode('utf-8-sig')
+    status, _, raw = request_local('POST', '/api/upload', source, {'X-Filename': 'orders.' + extension})
+    assert status == 200
+    item = json.loads(raw)
+    body = dict(token=item['token'], name=item['name'], petal='data', action='csv_to_xlsx')
+    status, _, result = request_local('POST', '/api/run', json.dumps(body))
+    assert status == 200, result
+    output, = json.loads(result)['files']
+    assert output['name'].endswith('.xlsx')
+    status, _, content = request_local('GET', output['url'])
+    assert status == 200
+    with ZipFile(io.BytesIO(content)) as workbook:
+        sheet = ElementTree.fromstring(workbook.read('xl/worksheets/sheet1.xml'))
+    ns = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+    assert sheet.find('.//s:f', ns) is None
+    actual = []
+    for row in sheet.findall('s:sheetData/s:row', ns):
+        cells = row.findall('s:c', ns)
+        assert all(cell.get('t') == 'inlineStr' for cell in cells)
+        actual.append([cell.find('s:is/s:t', ns).text or '' for cell in cells])
+    assert actual == rows

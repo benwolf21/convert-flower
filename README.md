@@ -55,6 +55,12 @@ If an older export has extra rows, keep the original file and export again from 
 
 [Six regression cases](tests/test_record_boundaries.py) check JSON round trips, CSV and TSV cleanup, and a table join. Run them with `python -m pytest -q tests/test_record_boundaries.py`.
 
+### What if the record count is right but the cell text changed?
+
+A downloaded Excel workbook could keep the right number of rows while changing a carriage return inside a header or a note to a line feed. This matters when another system compares the text exactly.
+
+The [download tests](tests/test_web.py) upload fictional CSV and TSV files, run the converter, download the workbook and read its worksheet XML. They compare every cell with the input, including leading zeros, accented characters, three kinds of line breaks and text that looks like a formula. Run `python -m pytest -q tests/test_web.py -k spreadsheet` to check the exported file without opening a spreadsheet app.
+
 ## Check a photo before sharing
 
 Choose **Privacy → See hidden data**. The preview shows up to 30 fields. It puts possible location, camera and author details first, even when they occur late in the file. A highlight is a prompt to review a field. Some values are harmless, and a short preview cannot rule out sensitive content. Inspect the saved copy again before sharing it.
