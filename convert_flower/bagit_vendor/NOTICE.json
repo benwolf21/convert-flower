@@ -1,0 +1,10 @@
+{
+  "project": "LibraryOfCongress/bagit-python",
+  "version": "1.9.0",
+  "licence": "CC0-1.0 / Public Domain, as stated in authenticated README and publisher metadata",
+  "source_url": "https://files.pythonhosted.org/packages/a1/a0/8866b4c6f894af0eb10e4964157f3241dd4117700fc010e7825471d51a13/bagit-1.9.0.tar.gz",
+  "publisher_archive_sha256": "9455006c2d1df88be95ec1fccabc5ea623389589ea4c85b3d85bd256f29d7656",
+  "original_bagit_py_sha256": "1c851d04fb8ebdc28e5ad2ffc484569575a1f3922ed83abccd61edd3ee26f80a",
+  "adapted_bagit_py_sha256": "f4eadf6d3462846cbc78137dc055e1598e0607edf8921372f54d4ed2f1c51560",
+  "only_source_adaptation": "VERSION lookup replaced with pinned1.9.0 constant to support documented drop-in use without installing a distribution; no algorithm or validation changes."
+}

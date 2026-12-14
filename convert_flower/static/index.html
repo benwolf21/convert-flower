@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Convert Flower</title>
+<style>
+  :root { --bg: #14120f; --ink: #f3ece1; --muted: #a59a8a; --line: #2c2823; --card: #1c1915; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(1200px 700px at 50% 0%, #221e19 0%, var(--bg) 60%); color: var(--ink);
+         font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; min-height: 100vh; }
+  header { text-align: center; padding: 42px 20px 0; }
+  h1 { font: 600 44px/1.1 "Didot", "Bodoni 72", Georgia, serif; letter-spacing: .5px; margin: 0; }
+  header p { color: var(--muted); margin: 10px 0 0; }
+  main { display: grid; grid-template-columns: minmax(360px, 560px) minmax(320px, 440px); gap: 40px; justify-content: center; padding: 24px 24px 60px; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  svg { width: 100%; height: auto; display: block; }
+  .petal path { transition: opacity .35s, transform .35s; transform-origin: 0 0; cursor: default; }
+  .petal.off path { opacity: .14; }
+  .petal.on path { opacity: .92; cursor: pointer; }
+  .petal.on:hover path, .petal.picked path { opacity: 1; transform: scale(1.06); }
+  .petal text { font: 600 15px "Avenir Next", system-ui, sans-serif; fill: #1a1714; pointer-events: none; letter-spacing: .3px; }
+  .petal.off text { fill: #6f665a; }
+  #heart { cursor: pointer; }
+  #heart circle { transition: fill .3s; }
+  #heart.drag circle { fill: #2e2922; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; align-self: start; margin-top: 30px; }
+  .panel h2 { font: 600 26px "Didot", Georgia, serif; margin: 0 0 6px; }
+  .kicker { font-size: 12px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--muted); }
+  .note { color: var(--muted); font-size: 14px; }
+  .warn { color: #f2a541; font-size: 14px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+  .actions button, .go { border: 1px solid var(--line); background: #24201b; color: var(--ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .actions button.picked { background: var(--ink); color: #14120f; }
+  .go { background: var(--accent, #f3ece1); color: #14120f; border: 0; font-weight: 600; padding: 10px 20px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select { width: 100%; background: #14120f; border: 1px solid var(--line); color: var(--ink); border-radius: 10px; padding: 8px 10px; font: inherit; }
+  .result { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .result a { color: var(--ink); display: block; margin: 6px 0; word-break: break-all; }
+  pre { white-space: pre-wrap; font: 13px/1.6 Menlo, monospace; color: var(--muted); max-height: 260px; overflow: auto; background: #14120f; padding: 10px; border-radius: 10px; }
+  input[type=file] { display: none; }
+  table.facts { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  table.facts td { overflow-wrap: anywhere; padding: 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.facts td:first-child { color: var(--muted); width: 45%; padding-right: 12px; }
+  table.facts tr.hot td:last-child { color: #f2a541; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Convert Flower</h1>
+  <p>Drop a file in the heart. The petals that can work with it open.</p>
+</header>
+<main>
+  <svg id="flower" viewBox="-260 -260 520 520" aria-label="Convert Flower"></svg>
+  <section class="panel" id="panel">
+    <div class="kicker">Start here</div>
+    <h2>Drop any file</h2>
+    <p class="note">Photos, video, sound, archives, spreadsheets, data and documents. Everything stays on this computer, and originals are never changed.</p>
+  </section>
+</main>
+<input type="file" id="pick">
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('flower'), panel = document.getElementById('panel');
+let PETALS = [], file = null, chosen = null;
+const el = (tag, attrs = {}, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
+const h = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function draw() {
+  svg.innerHTML = '';
+  const n = PETALS.length;
+  PETALS.forEach((p, i) => {
+    const angle = i * 360 / n;
+    const g = el('g', { class: 'petal off', transform: `rotate(${angle})`, 'data-id': p.id }, svg);
+    el('path', { d: 'M0,-70 C60,-110 70,-200 0,-246 C-70,-200 -60,-110 0,-70 Z', fill: p.color }, g);
+    const t = el('text', { x: 0, y: -160, 'text-anchor': 'middle', transform: `rotate(${-angle} 0 -160)` }, g);
+    t.textContent = p.title;
+    g.addEventListener('click', () => g.classList.contains('on') && pick(p.id));
+  });
+  const heart = el('g', { id: 'heart' }, svg);
+  el('circle', { r: 72, fill: '#221e19', stroke: '#3a342c', 'stroke-width': 2 }, heart);
+  const t1 = el('text', { y: -4, 'text-anchor': 'middle', fill: '#f3ece1', style: 'font: 600 15px Avenir Next, system-ui' }, heart);
+  const t2 = el('text', { y: 18, 'text-anchor': 'middle', fill: '#a59a8a', style: 'font: 12px Avenir Next, system-ui' }, heart);
+  t1.textContent = file ? file.name.slice(0, 18) : 'Drop a file';
+  t2.textContent = file ? (file.identify.content_families || []).join(', ') || 'unknown' : 'or click';
+  heart.addEventListener('click', () => document.getElementById('pick').click());
+  if (file) {
+    const open = new Set(file.petals.map(p => p.id));
+    svg.querySelectorAll('.petal').forEach(g => { g.classList.toggle('on', open.has(g.dataset.id)); g.classList.toggle('off', !open.has(g.dataset.id)); g.classList.toggle('picked', chosen === g.dataset.id); });
+  }
+}
+
+async function upload(f) {
+  panel.innerHTML = '<div class="kicker">Reading</div><h2>' + h(f.name) + '</h2><p class="note">Finding out what this file really is…</p>';
+  const r = await fetch('/api/upload', { method: 'POST', headers: { 'X-Filename': encodeURIComponent(f.name) }, body: f });
+  file = await r.json(); chosen = null;
+  if (file.problem) { panel.innerHTML = '<p class="warn">' + h(file.problem) + '</p>'; return; }
+  draw();
+  const id = file.identify || {};
+  panel.innerHTML = '<div class="kicker">What it is</div><h2>' + h(file.name) + '</h2>' +
+    (id.disagreements && id.disagreements.length
+      ? '<p class="warn">' + h(id.disagreements[0]) + '</p>' + (file.renamed ? '<p class="note">' + h(file.renamed) + '</p>' : '')
+      : '<p class="note">' + h(id.summary || '') + '</p>') +
+    '<p class="note">' + file.petals.length + (file.petals.length === 1 ? ' petal' : ' petals') + ' can work with it. Pick one on the flower.</p>';
+}
+
+function pick(id) {
+  chosen = id; draw();
+  const p = PETALS.find(x => x.id === id), allowed = new Set(file.petals.find(x => x.id === id).actions);
+  const actions = p.actions.filter(a => allowed.has(a.id));
+  panel.style.setProperty('--accent', p.color);
+  panel.innerHTML = '<div class="kicker" style="color:' + p.color + '">' + h(p.title) + '</div><h2>' + h(file.name) + '</h2>' +
+    '<div class="actions">' + actions.map(a => '<button data-a="' + a.id + '">' + h(a.label) + '</button>').join('') + '</div><div id="form"></div><div id="out"></div>';
+  panel.querySelectorAll('.actions button').forEach(b => b.onclick = () => form(p, actions.find(a => a.id === b.dataset.a), b));
+  form(p, actions[0], panel.querySelector('.actions button'));
+}
+
+function form(p, a, button) {
+  panel.querySelectorAll('.actions button').forEach(b => b.classList.toggle('picked', b === button));
+  const f = document.getElementById('form');
+  f.innerHTML = a.options.map(o => '<label>' + h(o.label) + '</label>' + (o.kind === 'choice'
+      ? '<select name="' + o.name + '">' + o.choices.map(c => '<option' + (String(c) === String(o.default) ? ' selected' : '') + '>' + h(c) + '</option>').join('') + '</select>'
+      : '<input name="' + o.name + '" value="' + h(o.default) + '">')).join('') + '<p><button class="go">' + h(a.label) + '</button></p>';
+  f.querySelector('.go').onclick = async () => {
+    const options = {}; f.querySelectorAll('input,select').forEach(i => options[i.name] = i.value);
+    const out = document.getElementById('out'); out.innerHTML = '<p class="note">Working…</p>';
+    const r = await fetch('/api/run', { method: 'POST', body: JSON.stringify({ token: file.token, name: file.name, petal: p.id, action: a.id, options }) });
+    const res = await r.json();
+    out.innerHTML = '<div class="result">' + (res.status === 'problem' ? '<p class="warn">' + h(res.problem) + '</p>' : '<p>' + h(res.summary || 'Done.') + '</p>') +
+      (res.files || []).map(x => '<a href="' + x.url + '">↓ ' + h(x.name) + '</a>').join('') +
+      (res.preview ? '<pre>' + h(res.preview) + '</pre>' : '') + facts(res.metadata || res.details || res.ranked) + '</div>';
+  };
+}
+
+const SENSITIVE = /gps|location|latitude|longitude|make|model|serial|owner|author|artist|software|datetime|creat|lens|comment|title|encoder/i;
+function flat(v, key, out, depth) {
+  if (v === null || v === undefined || v === '' || out.length > 40) return;
+  if (Array.isArray(v) && !v.length) return;
+  if (Array.isArray(v) && v.every(x => typeof x !== 'object')) return out.push([key, v.join(', ')]);
+  if (typeof v === 'object') { if (depth > 3) return; for (const k in v) flat(v[k], key ? key + ' › ' + k : k, out, depth + 1); return; }
+  out.push([key, String(v)]);
+}
+function facts(v) {
+  if (!v) return '';
+  const rows = []; flat(v, '', rows, 0);
+  const shown = rows.filter(([k]) => !/sha|hash|digest|bytes_read|elapsed/i.test(k)).slice(0, 30).sort((a, b) => SENSITIVE.test(b[0]) - SENSITIVE.test(a[0]));
+  const flagged = shown.filter(([k]) => SENSITIVE.test(k)).length;
+  return (flagged ? '<p class="warn">' + flagged + ' private detail' + (flagged > 1 ? 's' : '') + ' found: camera, place, dates or names. “Save a clean copy” removes them.</p>' : '') +
+    '<table class="facts">' + shown.map(([k, x]) => '<tr' + (SENSITIVE.test(k) ? ' class="hot"' : '') + '><td>' + h(k.replace(/^(tags|other metadata) › /, '').replace(/_/g, ' ')) + '</td><td>' + h(x) + '</td></tr>').join('') + '</table>';
+}
+
+document.addEventListener('dragover', e => { e.preventDefault(); document.getElementById('heart')?.classList.add('drag'); });
+document.addEventListener('dragleave', () => document.getElementById('heart')?.classList.remove('drag'));
+document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) upload(f); });
+document.getElementById('pick').onchange = e => e.target.files[0] && upload(e.target.files[0]);
+fetch('/api/petals').then(r => r.json()).then(p => { PETALS = p; draw(); });
+</script>
+</body>
+</html>

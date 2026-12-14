@@ -1,0 +1,78 @@
+<p align="center">
+  <img src="docs/hero.png" alt="Convert Flower: the flower page showing the hidden GPS position, camera and date inside a photo" width="100%">
+</p>
+
+# Convert Flower
+
+Drop in a file, see what it really is, and turn it into what you need.
+
+Convert Flower is a file converter that runs on your own computer. You drop a file in the heart of the flower and it reads the file's real contents first, whatever its name says. Then the petals that can work with that file open: Images, Video, Audio, Archives, Text & data, Documents and Privacy. Every result is a new copy saved beside the original. The original is never changed, and nothing is uploaded anywhere.
+
+## The problem
+
+Everyday files come in every format, and the usual answer is a different website for each job: one to turn a HEIC photo into a JPEG, another to cut a video, another to unzip a RAR, another to fix a spreadsheet. Each one means uploading your file to a stranger's server. Meanwhile the files themselves say more than you think: a phone photo carries the exact place it was taken, and a file's name can be wrong about what it is.
+
+## What it does
+
+- **What it really is.** Every file is identified by its bytes (with the system's `file` tool, and [Siegfried](https://github.com/richardlehane/siegfried) too when it is installed), and it says when the name and the contents disagree. A photo renamed `.pdf` is caught, saved under its real ending, and the right petals open.
+- **Images.** Convert between JPEG, PNG, TIFF and HEIC, resize, add a text watermark, shrink a PNG without losing a pixel, and score how sharp a picture is.
+- **Video.** Trim, compress, make a looping GIF, take the audio out, rotate, change the speed or remove the sound. Subtitles can be shifted or converted between SRT and VTT.
+- **Audio.** Convert to MP3, AAC, FLAC, WAV, AIFF or OGG. The checked WAV/AIFF export measures the new file and, when nothing should have changed, proves every sample is identical, with a report saved beside it.
+- **Archives.** Extract ZIP, 7Z, RAR, TAR and Zstandard archives safely, or make ZIP, 7Z and TAR.GZ. Paths that try to escape the folder and archives that would grow too large are refused. Files can also be preserved as checksum-validated BagIt packages.
+- **Text & data.** Clean a CSV (empty rows, duplicate rows even when a phone number is written differently, shouting emails), inspect a table, and convert between CSV, JSON, YAML, TOML, XML and Excel. Large tables are streamed instead of loaded whole.
+- **Documents.** Convert between Markdown, HTML, Word, OpenDocument, RTF, EPUB and plain text.
+- **Privacy.** See the hidden data inside photos, audio and video (GPS position, camera, dates, software, tags) in plain words, then save a clean copy. JPEG, PNG and WebP are cleaned without re-compressing the picture; video and audio streams are checked packet by packet after cleaning.
+
+## How it's built
+
+- **Python 3.9 or newer**, one package (`convert_flower/`) with a module per petal and one list (`petals.py`) that says what each petal accepts and can do.
+- **The flower page** is a single HTML file served by Python's built-in HTTP server on `127.0.0.1` only. Uploads go to a temporary folder under a random token; file names are sanitised and downloads cannot leave that folder.
+- **The command line** runs every petal directly and prints JSON, so it can be scripted.
+- **The heavy lifting** is done by well-known tools: [ffmpeg](https://ffmpeg.org) for audio and video, [Pillow](https://python-pillow.org) for images, [pandoc](https://pandoc.org) for documents, libarchive for archives, and the Library of Congress's [bagit-python](https://github.com/LibraryOfCongress/bagit-python) (public domain, vendored) for BagIt.
+- **Tests:** 42 tests with pytest. They make real photos, videos, sounds, archives and tables at test time, run every petal on them and check the results, including that a photo's GPS and camera tags are really gone and that a malicious archive cannot write outside its folder.
+
+## Run it
+
+```bash
+pip install .
+convert-flower serve          # opens the flower at http://127.0.0.1:8765
+```
+
+Or from the command line:
+
+```bash
+convert-flower identify photo.pdf
+convert-flower privacy inspect holiday.jpg
+convert-flower images convert_format holiday.heic to=jpeg
+convert-flower video trim clip.mp4 start=00:00:05 end=00:00:12
+convert-flower data clean_csv customers.csv
+convert-flower petals         # every petal and what it can do
+```
+
+Video and audio need ffmpeg, and documents need pandoc (`brew install ffmpeg pandoc` on a Mac). Built and tested on macOS.
+
+```bash
+pip install ".[test,archives]"
+pytest -q                     # the 42 tests
+```
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/1-what-it-really-is.png" alt="A photo renamed Invoice March.pdf is caught and the Images and Privacy petals open" width="100%">
+  <img src="docs/2-privacy.png" alt="The Privacy petal listing the GPS position, iPhone model and date hidden inside a photo" width="100%">
+  <img src="docs/3-text-and-data.png" alt="A messy customer CSV cleaned: empty row, duplicate and uppercase email fixed" width="100%">
+  <img src="docs/4-one-command-line.png" alt="The same petals run from the terminal, and the test suite passing" width="100%">
+</p>
+
+## How I built it
+
+I handle files of every kind every day: sound packs in archives, audio in every format, phone photos and videos, spreadsheets. Convert Flower started as one room of a larger personal app I use daily, and this is that room on its own. I built it with Claude Code, an AI coding agent. Most of the code was written by the agent under my direction. My part:
+
+- **The idea and the shape.** One place for every file, where the file's real contents decide what you can do, shown as a flower whose petals open.
+- **The rules.** Originals are never touched, nothing leaves the computer, and nothing is claimed that was not checked, which is why the tools report what they verified and what they did not.
+- **Testing.** I ran it on my own files, reported what was wrong, and checked each fix. The automated tests keep those fixes from breaking again.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). The vendored bagit-python keeps its own notice in `convert_flower/bagit_vendor/`.
