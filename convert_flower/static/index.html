@@ -235,25 +235,44 @@ function form(p, a, button) {
     if (!buttonRun.isConnected) return;
     output.innerHTML = '<div class="result">' + (res.status === 'problem' ? '<p class="warn">' + h(res.problem) + '</p>' : '<p>' + h(res.summary || 'Done.') + '</p>') +
       (res.files || []).map(x => '<a href="' + x.url + '">↓ ' + h(x.name) + '</a>').join('') +
-      (res.preview ? '<pre>' + h(res.preview) + '</pre>' : '') + facts(res.metadata || res.details || res.ranked) + '</div>';
+      (res.preview ? '<pre>' + h(res.preview) + '</pre>' : '') + facts(res.metadata || res.details || res.ranked, Boolean(res.metadata)) + '</div>';
   };
 }
 
 const SENSITIVE = /gps|location|latitude|longitude|make|model|serial|owner|author|artist|software|datetime|creat|lens|comment|title|encoder/i;
-function flat(v, key, out, depth) {
-  if (v === null || v === undefined || v === '' || out.length > 40) return;
-  if (Array.isArray(v) && !v.length) return;
-  if (Array.isArray(v) && v.every(x => typeof x !== 'object')) return out.push([key, v.join(', ')]);
-  if (typeof v === 'object') { if (depth > 3) return; for (const k in v) flat(v[k], key ? key + ' › ' + k : k, out, depth + 1); return; }
-  out.push([key, String(v)]);
-}
-function facts(v) {
+function facts(v, inspectMetadata) {
   if (!v) return '';
-  const rows = []; flat(v, '', rows, 0);
-  const shown = rows.filter(([k]) => !/sha|hash|digest|bytes_read|elapsed/i.test(k)).slice(0, 30).sort((a, b) => SENSITIVE.test(b[0]) - SENSITIVE.test(a[0]));
-  const flagged = shown.filter(([k]) => SENSITIVE.test(k)).length;
-  return (flagged ? '<p class="warn">' + flagged + ' private detail' + (flagged > 1 ? 's' : '') + ' found: camera, place, dates or names. “Save a clean copy” removes them.</p>' : '') +
-    '<table class="facts">' + shown.map(([k, x]) => '<tr' + (SENSITIVE.test(k) ? ' class="hot"' : '') + '><td>' + h(k.replace(/^(tags|other metadata) › /, '').replace(/_/g, ' ')) + '</td><td>' + h(x) + '</td></tr>').join('') + '</table>';
+  const limit = 30;
+  const priority = [], ordinary = [];
+  let flagged = 0, count = 0, nested = false;
+  function visit(value, key, depth) {
+    if (value === null || value === undefined || value === '') return;
+    if (Array.isArray(value) && !value.length) return;
+    const simpleList = Array.isArray(value) && value.every(x => typeof x !== 'object');
+    if (typeof value === 'object' && !simpleList) {
+      if (depth > 3) { nested = true; return; }
+      for (const k of Object.keys(value)) visit(value[k], key ? key + ' › ' + k : k, depth + 1);
+      return;
+    }
+    if (/(?:^|[ _])(?:sha(?:1|224|256|384|512)?|hash|digest|bytes_read|elapsed)(?:$|[ _])/i.test(key)) return;
+    // Count beyond the display limit so a late tag can displace an ordinary row.
+    const hot = inspectMetadata && SENSITIVE.test(key);
+    count++;
+    if (hot) flagged++;
+    const group = hot ? priority : ordinary;
+    if (group.length < limit) group.push([key, simpleList ? value.join(', ') : String(value), hot]);
+  }
+  visit(v, '', 0);
+  const shown = priority.concat(ordinary).slice(0, limit);
+  const extra = count - shown.length;
+  const warning = flagged ? '<p class="warn">Review ' + flagged + (flagged === 1 ? ' field' : ' fields') +
+    ' that may contain personal information. Inspect the saved copy again before sharing.</p>' : '';
+  const note = extra ? '<p class="note">' + extra + ' more ' + (extra === 1 ? 'field' : 'fields') + ' outside this preview.</p>' : '';
+  const omitted = nested ? '<p class="note">Some nested details are omitted.</p>' : '';
+  return warning + note + omitted + '<table class="facts">' +
+    shown.map(([k, x, hot]) => '<tr' + (hot ? ' class="hot"' : '') + '><td>' +
+      h(k.replace(/^(tags|other metadata) › /, '').replace(/_/g, ' ')) + '</td><td>' + h(x) +
+      '</td></tr>').join('') + '</table>';
 }
 
 $('hit').addEventListener('mousemove', e => { const i = petalAt(e); if (i !== hovered) { hovered = i; draw(); } });
