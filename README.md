@@ -25,6 +25,24 @@ Everyday files come in every format, and the usual answer is a different website
 - **Documents.** Convert between Markdown, HTML, Word, OpenDocument, RTF, EPUB and plain text.
 - **Privacy.** See the hidden data inside photos, audio and video (GPS position, camera, dates, software, tags) in plain words, then save a clean copy. JPEG, PNG and WebP are cleaned without re-compressing the picture; video and audio streams are checked packet by packet after cleaning.
 
+## Check a customer import for missing records
+
+Two rows for the same customer can have different phone numbers even when the last ten digits match. Earlier cleanup could drop the second row. It could also mistake `Hotel` for a telephone column because the name ends in `tel`.
+
+Try **Clean CSV** with this synthetic file.
+
+```csv
+Account,Hotel,Phone
+Demo,North,+1 (202) 555-0100
+Demo,North,+1.202.555.0100
+Demo,South,+1 (202) 555-0100
+Demo,North,+44 202 555 0100
+```
+
+Expect **three rows kept and one duplicate removed**. The first two rows differ only in phone formatting. The other rows change the hotel or country prefix. Check the saved copy against the original before importing it.
+
+Cleanup compares entire rows after whitespace and selected field cleanup. It keeps the first phone spelling, preserves a leading `+`, and compares extensions literally. Case differences in ticket IDs count. Recognized email fields still lowercase addresses. Run `python -m pytest -q tests/test_contact_cleanup.py` to reproduce these checks.
+
 ## Why did one order turn into two rows?
 
 A pickup note copied from another system can contain a carriage return. Earlier exports left that character unquoted when it appeared by itself. A CSV reader could then treat the second half of the note as another record.

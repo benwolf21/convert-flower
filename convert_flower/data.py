@@ -383,6 +383,21 @@ def json_to_csv(path):
                  'conversion':'CSV stores text: numbers/booleans become text, null or missing cells become empty. JSON types are not preserved by CSV.'}
 
 
+# Match whole contact labels. Substrings like "tel" in "Hotel" can erase rows.
+PHONE_HEADER = re.compile(
+    r'(?:(?:home|work|contact|cell|mobile|office)_)?'
+    r'(?:phone|telephone|téléphone|tel\.?|tél\.?|mobile|cell)(?:_(?:number|no\.?|#))?', re.I)
+EMAIL_HEADER = re.compile(r'(?:(?:home|work|contact|personal)_)?(?:e[-_]?mail|mail)(?:_address)?', re.I)
+
+
+def phone_key(value):
+    # Keep country prefixes and the international + marker. Compare annotations
+    # and extensions literally rather than folding their digits into the number.
+    if re.fullmatch(r'\+?[0-9(][0-9(). -]*', value) and re.search(r'[0-9]', value):
+        return re.sub(r'[(). -]', '', value)
+    return value
+
+
 def clean_csv(path, args):
     delimiter = args.get('delimiter') or ('\t' if path.suffix.lower() == '.tsv' else ',')
     if delimiter not in (',', '\t', ';'):
@@ -406,8 +421,8 @@ def clean_csv(path, args):
     writer.writerow(headers)
     count = blanks = duplicates = emails = 0
     seen = set()
-    email_columns = {i for i, h in enumerate(headers) if 'mail' in h.lower()}
-    phone_columns = {i for i, h in enumerate(headers) if re.search(r'phone|tel|mobile', h, re.I)}
+    email_columns = {i for i, h in enumerate(headers) if EMAIL_HEADER.fullmatch(h)}
+    phone_columns = {i for i, h in enumerate(headers) if PHONE_HEADER.fullmatch(h)}
     for row in reader:
         if not row or not any(value.strip() for value in row):
             blanks += 1
@@ -422,9 +437,9 @@ def clean_csv(path, args):
                 row[column] = datetime.datetime.strptime(row[column], date_format).date().isoformat()
         row = [re.sub(r'\s{2,}', ' ', value) for value in row]
         for column in email_columns:
-            if row[column] != row[column].lower():
+            if re.fullmatch(r'[^@\s]+@[^@\s]+', row[column]) and row[column] != row[column].lower():
                 row[column] = row[column].lower(); emails += 1
-        key = tuple(re.sub(r'\D', '', value)[-10:] if i in phone_columns else value.casefold() for i, value in enumerate(row))
+        key = tuple(phone_key(value) if i in phone_columns else value for i, value in enumerate(row))
         if key in seen:
             duplicates += 1
             continue
