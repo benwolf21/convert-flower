@@ -1,4 +1,4 @@
-"""Audio petal: everyday format changes, plus the checked WAV/AIFF export that proves every sample survived."""
+"""Audio petal: everyday format changes, plus checked WAV/AIFF export."""
 import os
 import shutil
 import subprocess
@@ -9,7 +9,31 @@ from . import audio
 
 CODECS = {'mp3': (['-c:a', 'libmp3lame', '-b:a', '320k'], '.mp3'), 'aac': (['-c:a', 'aac', '-b:a', '256k'], '.m4a'),
           'flac': (['-c:a', 'flac'], '.flac'), 'wav': (['-c:a', 'pcm_s24le'], '.wav'), 'aiff': (['-c:a', 'pcm_s24be'], '.aiff'),
-          'ogg': (['-c:a', 'libvorbis', '-q:a', '7'], '.ogg')}
+          'ogg': (['-c:a', 'libvorbis', '-q:a', '7'], '.ogg'),
+          'opus': (['-c:a', 'libopus', '-b:a', '160k'], '.opus')}
+
+
+def encoder_problem(ffmpeg, target):
+    """Suggest explicit choices only when this build lists their audio encoders."""
+    encoder = CODECS[target][0][1]
+    message = f'This FFmpeg build lacks {encoder} for {target.upper()}. No copy was saved.'
+    try:
+        listing = subprocess.run([ffmpeg, '-hide_banner', '-encoders'], capture_output=True,
+                                 text=True, errors='replace', timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return message
+    if listing.returncode:
+        return message
+    available = set()
+    for line in listing.stdout.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[0].startswith('A'):
+            available.add(fields[1])
+    choices = [name.upper() for name, (options, _) in CODECS.items()
+               if name != target and options[1] in available]
+    if choices:
+        message += ' Other formats listed by FFmpeg include ' + ', '.join(choices) + '.'
+    return message
 
 
 def convert(path, to):
@@ -27,10 +51,17 @@ def convert(path, to):
         encoded = Path(scratch) / ('audio' + suffix)
         cmd = [ffmpeg, '-nostdin', '-loglevel', 'error', '-xerror', '-abort_on', 'empty_output_stream', '-n', '-i', str(source),
                '-vn', '-map_metadata', '0'] + codec + [str(encoded)]
-        done = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
-        if done.returncode or not encoded.is_file() or not encoded.stat().st_size:
-            detail = done.stderr.strip()[:300] or 'No complete audio file was produced.'
-            raise ValueError('ffmpeg could not convert this file: ' + detail)
+        done = subprocess.run(cmd, capture_output=True, text=True, errors='replace', timeout=1800)
+        if done.returncode:
+            # FFmpeg diagnostics can include recording names and temporary paths.
+            error = (done.stderr or '').lower()
+            if 'unknown encoder' in error or 'encoder not found' in error:
+                raise ValueError(encoder_problem(ffmpeg, to))
+            if 'no space left on device' in error:
+                raise ValueError('Not enough space for the export. Check free space before retrying.')
+            raise ValueError('FFmpeg could not complete the export. Check the source audio and output format.')
+        if not encoded.is_file() or not encoded.stat().st_size:
+            raise ValueError('FFmpeg produced no audio. Check that the source contains a playable audio stream.')
         audio.check_wave_layout(encoded)
         n = 1
         while True:
@@ -41,9 +72,10 @@ def convert(path, to):
                 break
             except FileExistsError:
                 n += 1
-    lossy = to in ('mp3', 'aac', 'ogg')
+    lossy = to in ('mp3', 'aac', 'ogg', 'opus')
     return {'status': 'completed', 'output': str(target), 'outputs': [str(target)],
-            'summary': 'Saved a %s copy%s; the original is unchanged.' % (to.upper(), ' (lossy: some detail is thrown away)' if lossy else '')}
+            'summary': 'Saved the %s copy. The original is unchanged.' % to.upper()
+                       + (' This format uses lossy compression.' if lossy else '')}
 
 
 def run(args):
@@ -58,5 +90,7 @@ def run(args):
             return {'status': 'completed', 'output': str(target), 'outputs': [str(target), str(report)],
                     'summary': 'Saved a checked %s copy and a report of what was measured and proven; the original is unchanged.' % str(args.get('container', 'wav')).upper()}
         raise ValueError('Choose convert or checked_export.')
+    except subprocess.TimeoutExpired:
+        return {'status': 'problem', 'problem': 'Audio processing timed out. Try a shorter test clip.'}
     except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
         return {'status': 'problem', 'problem': str(error)}
