@@ -1,8 +1,42 @@
 import argparse
 import json
+import math
 import sys
 
 from . import __version__, petals
+
+
+def parse_options(petal, action, tokens):
+    """Validate CLI input before any files are opened or output is created."""
+    spec = next(a for a in petals.BY_ID[petal]['actions'] if a['id'] == action)
+    known = {o['name'] for o in spec['options']}
+    if petal == 'audio' and action == 'checked_export':
+        known.add('dither')
+    options = {}
+    for token in tokens:
+        key, separator, value = token.partition('=')
+        if not separator or not key.strip():
+            raise ValueError('Use key=value for each option.')
+        if key in options:
+            raise ValueError(f'Duplicate option {key}. Supply it only once.')
+        if key in {'path', 'action'}:
+            raise ValueError(f'{key} is a positional argument, not an option.')
+        # Other petals also support advanced options outside the web form.
+        if petal == 'audio' and key not in known:
+            raise ValueError(f'Unknown audio option {key}. Choose from {", ".join(sorted(known))}.')
+        if key in {'width', 'degrees', 'bits', 'rate', 'factor', 'shift'}:
+            try:
+                number = float(value)
+                if not math.isfinite(number):
+                    raise ValueError
+                if key in {'width', 'degrees', 'bits', 'rate'}:
+                    value = int(value)
+                else:
+                    value = number
+            except ValueError:
+                raise ValueError(f'Invalid number for {key}.') from None
+        options[key] = value
+    return options
 
 
 def main(argv=None):
@@ -32,8 +66,12 @@ def main(argv=None):
         result = petals.identify_file(args.file)
         result['petals'] = petals.petals_for(args.file)
     else:
-        options = dict(o.split('=', 1) for o in args.options)
-        result = petals.run(args.command, args.action, args.file, options)
+        try:
+            options = parse_options(args.command, args.action, args.options)
+        except ValueError as error:
+            result = {'status': 'problem', 'problem': str(error)}
+        else:
+            result = petals.run(args.command, args.action, args.file, options)
     print(json.dumps(result, indent=2, default=str))
     return 0 if result.get('status') != 'problem' else 1
 
