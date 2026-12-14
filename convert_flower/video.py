@@ -65,16 +65,27 @@ def _ms(h, m, sec, frac):
 
 def read_cues(text):
     cues = []
-    for block in re.split(r"\n\s*\n", text.replace("\r\n", "\n").replace("\r", "\n").strip()):
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    for n, block in enumerate(re.split(r"\n\s*\n", normalized), 1):
         lines = block.split("\n")
-        for i, line in enumerate(lines):
-            found = STAMP.search(line)
-            if found:
-                g = found.groups()
-                body = "\n".join(lines[i + 1:]).strip("\n")
-                if body:
-                    cues.append((_ms(*g[0:4]), _ms(*g[4:8]), body))
-                break
+        if re.match(r"^(NOTE|STYLE|REGION)(?:\s|$)", lines[0]) and "-->" not in lines[0]:
+            continue
+        if n == 1 and lines[0].startswith("WEBVTT") and "-->" not in block:
+            continue
+        if not block:
+            continue
+        i = 0 if "-->" in lines[0] else 1  # optional cue identifier
+        error = f"Check caption block {n}. Each cue needs valid start and end times and text."
+        found = STAMP.match(lines[i].strip()) if i < len(lines) else None
+        if not found or (found.string[found.end():] and not found.string[found.end()].isspace()):
+            raise ValueError(error)
+        g = found.groups()
+        start, end = _ms(*g[0:4]), _ms(*g[4:8])
+        body = "\n".join(lines[i + 1:])
+        if (any(int(g[k]) >= 60 for k in (1, 2, 5, 6)) or end <= start
+                or not body.strip() or any(STAMP.match(line.strip()) for line in lines[i + 1:])):
+            raise ValueError(error)
+        cues.append((start, end, body))
     return cues
 
 
@@ -105,15 +116,20 @@ def subtitles(args):
         raw = args.get("shift", 0)
         if isinstance(raw, bool) or raw is None:
             raise ValueError("Give a shift in seconds, like 2.5 or -1.")
-        shift = float(raw) if isinstance(raw, (int, float)) else (-1 if str(raw).strip().startswith("-") else 1) * seconds(str(raw).strip().lstrip("+-"))
-        if not math.isfinite(shift):
-            raise ValueError("Give a shift in seconds, like 2.5 or -1.")
-        if not -36000 <= shift <= 36000 or shift == 0:
-            raise ValueError("Give a shift in seconds that is not zero, up to 10 hours either way.")
-        moved = [(a + round(shift * 1000), b + round(shift * 1000), t) for a, b, t in cues]
-        kept = [(max(0, a), b, t) for a, b, t in moved if b > 0]
+        value = str(raw).strip()
+        if value.startswith(("--", "++", "+-", "-+")):
+            raise ValueError("Use a single sign for the shift.")
+        shift = (-1 if value.startswith("-") else 1) * seconds(value.lstrip("+-"))
+        if not -36000 <= shift <= 36000 or round(shift * 1000) == 0:
+            raise ValueError("Choose a shift of at least one millisecond and at most ten hours.")
+        delta = round(shift * 1000)
+        kept = [(max(0, a + delta), b + delta, t) for a, b, t in cues if b + delta > 0]
+        if not kept:
+            raise ValueError("This shift removes every caption. Choose a smaller shift.")
         label, vtt, dropped = "shifted", source.suffix.lower() == ".vtt", len(cues) - len(kept)
-        note = "Moved %d cues by %+g seconds%s." % (len(kept), shift, ("; %d cues that would end before the start were dropped" % dropped) if dropped else "")
+        note = f"Shifted {len(kept)} caption(s) by {delta / 1000:+g} seconds."
+        if dropped:
+            note += f" Dropped {dropped} ending at or before zero."
     else:
         to = str(args.get("to", "")).lower().lstrip(".")
         if to not in ("srt", "vtt") or "." + to == source.suffix.lower():
