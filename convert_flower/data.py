@@ -22,6 +22,9 @@ MAX_TABLE_ROWS = 1000000
 MAX_TABLE_OUTPUT_BYTES = 128 * 1024 * 1024
 MAX_OUTPUT_BYTES = 16 * 1024 * 1024
 MAX_CHANGES = 10000
+# csv.writer quotes cells containing either character of its record terminator.
+# LF alone lets a bare CR escape the cell and start a new row on reimport.
+RECORD_END = '\r\n'
 DATE_FORMATS = {'%Y-%m-%d', '%m/%d/%Y', '%d/%m/%Y', '%Y/%m/%d'}
 
 
@@ -169,7 +172,7 @@ def write_table(headers, rows):
     output=io.StringIO(newline='');total=0;count=0
     def write(values):
         nonlocal total
-        row=io.StringIO(newline='');csv.writer(row,lineterminator='\n').writerow(values)
+        row=io.StringIO(newline='');csv.writer(row,lineterminator=RECORD_END).writerow(values)
         value=row.getvalue();total+=len(value.encode('utf-8'))
         if total>MAX_OUTPUT_BYTES:raise ValueError('The table output exceeds 16 MiB.')
         output.write(value)
@@ -267,7 +270,7 @@ def join_tables(path, other, args, output, folder):
             headers.append(name)
             mapping[column] = name
             right_columns.append(index)
-        writer = csv.writer(output, lineterminator='\n')
+        writer = csv.writer(output, lineterminator=RECORD_END)
         writer.writerow(headers)
         count = 0
         def write(a, b):
@@ -399,7 +402,7 @@ def clean_csv(path, args):
         raise ValueError('Choose an explicit source date format; ambiguous dates are never guessed.')
     dates = {original.index(value) if value in original else headers.index(value) for value in columns}
     output = io.StringIO(newline='')
-    writer = csv.writer(output, delimiter=delimiter, lineterminator='\n')
+    writer = csv.writer(output, delimiter=delimiter, lineterminator=RECORD_END)
     writer.writerow(headers)
     count = blanks = duplicates = emails = 0
     seen = set()
