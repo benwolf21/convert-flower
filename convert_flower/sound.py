@@ -19,17 +19,19 @@ def convert(path, to):
         raise ValueError('Audio conversion needs ffmpeg (brew install ffmpeg).')
     if to not in CODECS:
         raise ValueError('Choose one of: ' + ', '.join(CODECS) + '.')
+    audio.check_wave_layout(source)
     codec, suffix = CODECS[to]
     # Keep partial encodes private. Publishing a hard link on the same volume
     # reserves the name and makes the complete file visible in one operation.
     with TemporaryDirectory(dir=source.parent, prefix='.flower-') as scratch:
         encoded = Path(scratch) / ('audio' + suffix)
-        cmd = [ffmpeg, '-nostdin', '-loglevel', 'error', '-n', '-i', str(source),
+        cmd = [ffmpeg, '-nostdin', '-loglevel', 'error', '-xerror', '-abort_on', 'empty_output_stream', '-n', '-i', str(source),
                '-vn', '-map_metadata', '0'] + codec + [str(encoded)]
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
         if done.returncode or not encoded.is_file() or not encoded.stat().st_size:
             detail = done.stderr.strip()[:300] or 'No complete audio file was produced.'
             raise ValueError('ffmpeg could not convert this file: ' + detail)
+        audio.check_wave_layout(encoded)
         n = 1
         while True:
             number = '' if n == 1 else f' {n}'

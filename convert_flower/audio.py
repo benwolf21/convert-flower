@@ -4,9 +4,50 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import tempfile
 import threading
+
+
+def check_wave_layout(path):
+    """Validate declared RIFF bounds before a decoder can discard a damaged tail."""
+    with Path(path).open('rb') as stream:
+        header = stream.read(12)
+        if header[:4] != b'RIFF' or header[8:] != b'WAVE':
+            return
+        end = int.from_bytes(header[4:8], 'little') + 8
+        if end > os.fstat(stream.fileno()).st_size:
+            raise ValueError('The WAV is shorter than its header declares. Get a complete copy before exporting.')
+        frame_bytes = None
+        while stream.tell() + 8 <= end:
+            chunk = stream.read(8)
+            if len(chunk) != 8:
+                raise ValueError('The WAV chunk header is incomplete.')
+            kind, size = struct.unpack('<4sI', chunk)
+            start = stream.tell()
+            if start + size > end:
+                raise ValueError('A WAV chunk extends past the declared end of the file.')
+            if kind == b'fmt ':
+                fmt = stream.read(min(40, size))
+                if len(fmt) < 16:
+                    raise ValueError('The WAV format header is incomplete.')
+                codec, channels, rate, byte_rate, align, bits = struct.unpack_from('<HHIIHH', fmt)
+                if codec == 0xfffe and len(fmt) >= 40:
+                    codec = int.from_bytes(fmt[24:28], 'little')
+                if codec in (1, 3):
+                    frame_bytes = channels * ((bits + 7) // 8)
+                    if not frame_bytes or align != frame_bytes or not rate or byte_rate != rate * align:
+                        raise ValueError('The WAV sample layout is inconsistent. Check the original export.')
+                else:
+                    frame_bytes = None
+            elif kind == b'data':
+                if not size or (frame_bytes and size % frame_bytes):
+                    raise ValueError('The WAV has no samples or ends in a partial audio frame.')
+                return
+            # RIFF padding follows odd-sized chunks and is outside their payload.
+            stream.seek(start + size + size % 2)
+        raise ValueError('The WAV has no readable audio data chunk.')
 
 
 def file_fingerprint(path):
@@ -66,7 +107,7 @@ def readback_report(report, output):
 
 def decoded_samples(path, ffmpeg, timeout=900):
     """Hash the first audio stream as canonical signed PCM, without buffering it all."""
-    process = subprocess.Popen([ffmpeg, '-nostdin', '-v', 'error', '-i', str(path),
+    process = subprocess.Popen([ffmpeg, '-nostdin', '-v', 'error', '-xerror', '-i', str(path),
                                 '-map', '0:a:0', '-vn', '-c:a', 'pcm_s32le',
                                 '-f', 's32le', '-'], stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL)
@@ -123,6 +164,7 @@ def export(source, out_dir, recipe, ffmpeg=None, ffprobe=None):
     if rate and not 8000 <= rate <= 192000:
         raise ValueError('choose a sample rate from 8000 to 192000 Hz, or 0 to keep the original')
     source, out_dir = Path(source), Path(out_dir)
+    check_wave_layout(source)
     original_file = file_fingerprint(source)
     original = probe(source, ffprobe)
     rate = rate or original['sample_rate']
@@ -134,11 +176,12 @@ def export(source, out_dir, recipe, ffmpeg=None, ffprobe=None):
         rate, 's16' if bits == 16 else 's32', bits, dither)
     with tempfile.TemporaryDirectory(dir=out_dir) as scratch:
         made = Path(scratch) / ('checked.' + container)
-        result = subprocess.run([ffmpeg, '-nostdin', '-v', 'error', '-i', str(source), '-map', '0:a:0', '-vn',
+        result = subprocess.run([ffmpeg, '-nostdin', '-v', 'error', '-xerror', '-i', str(source), '-map', '0:a:0', '-vn',
                                  '-map_metadata', '0', '-af', resample, '-c:a', codec, str(made)],
                                 capture_output=True, timeout=900)
         if result.returncode:
             raise ValueError('the PCM copy could not be encoded')
+        check_wave_layout(made)
         measured = probe(made, ffprobe)
         if measured['codec'] != codec or measured['bits'] != bits or measured['sample_rate'] != rate:
             raise ValueError('the encoded copy did not match the requested format, bit depth or sample rate')

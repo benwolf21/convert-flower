@@ -47,3 +47,66 @@ def test_failed_export_leaves_no_output(source, monkeypatch, failure):
     assert result['status'] == 'problem'
     assert list(source.parent.iterdir()) == [source]
     assert source.read_bytes() == b'original'
+
+
+def make_wave(path, frames=48000):
+    import wave
+    with wave.open(str(path), 'wb') as writer:
+        writer.setparams((2, 2, 48000, 0, 'NONE', ''))
+        writer.writeframes(b'\x01\x00\x02\x00' * frames)
+    return path.read_bytes()
+
+
+@pytest.mark.parametrize('action', ['convert', 'checked_export'])
+@pytest.mark.parametrize('damage', ['half', 'last_byte', 'empty', 'partial_frame', 'overrun'])
+def test_incomplete_wave_never_publishes_a_copy_or_report(tmp_path, action, damage):
+    if not sound.shutil.which('ffmpeg') or not sound.shutil.which('ffprobe'):
+        pytest.skip('requires ffmpeg and ffprobe')
+    path = tmp_path / 'take.wav'
+    raw = make_wave(path, 0 if damage == 'empty' else 48000)
+    if damage in ('half', 'last_byte'):
+        raw = raw[:-96000 if damage == 'half' else -1]
+    elif damage == 'partial_frame':
+        # Retain the pad byte while declaring a nonintegral stereo frame count.
+        raw = raw[:40] + (len(raw) - 45).to_bytes(4, 'little') + raw[44:]
+    elif damage == 'overrun':
+        raw = raw[:40] + (len(raw) - 40).to_bytes(4, 'little') + raw[44:]
+    path.write_bytes(raw)
+    result = sound.run({'action': action, 'path': path, 'to': 'wav'})
+    assert result['status'] == 'problem'
+    assert 'WAV' in result['problem']
+    assert list(tmp_path.iterdir()) == [path]
+    assert path.read_bytes() == raw
+
+
+def test_odd_metadata_before_pcm_is_skipped_without_scanning_for_data_text(tmp_path):
+    path = tmp_path / 'renamed.bin'
+    raw = make_wave(path, 10)
+    metadata = b'JUNK' + (5).to_bytes(4, 'little') + b'data!\x00'
+    body = raw[8:36] + metadata + raw[36:]
+    path.write_bytes(b'RIFF' + len(body).to_bytes(4, 'little') + body)
+    sound.audio.check_wave_layout(path)
+
+
+@pytest.mark.parametrize('offset', [28, 32])
+def test_bad_pcm_alignment_is_detected_without_a_wave_extension(tmp_path, offset):
+    path = tmp_path / 'renamed.bin'
+    raw = bytearray(make_wave(path, 10))
+    raw[offset] ^= 1
+    path.write_bytes(raw)
+    with pytest.raises(ValueError, match='layout'):
+        sound.audio.check_wave_layout(path)
+
+
+def test_real_checked_export_retains_all_stereo_frames(tmp_path):
+    import json
+    if not sound.shutil.which('ffmpeg') or not sound.shutil.which('ffprobe'):
+        pytest.skip('requires ffmpeg and ffprobe')
+    path = tmp_path / 'control.wav'
+    raw = make_wave(path, 48000)
+    result = sound.run({'action': 'checked_export', 'path': path, 'bits': 24})
+    assert result['status'] == 'completed'
+    identity = json.loads(Path(result['outputs'][1]).read_text())['sample_identity_check']
+    assert identity['status'] == 'verified_equal'
+    assert identity['frames'] == 48000
+    assert path.read_bytes() == raw
