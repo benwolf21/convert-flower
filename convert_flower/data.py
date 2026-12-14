@@ -283,24 +283,35 @@ def join_tables(path, other, args, output, folder):
                 cells[left_column] = b[right_column]
             cells.extend(b[index] if b is not None else '' for index in right_columns)
             writer.writerow(cells)
+        right_rows = database.execute('SELECT COUNT(*) FROM right_rows').fetchone()[0]
+        left_rows = unmatched_left = matched_right = matched_pairs = 0
+        insert_key = ('INSERT OR IGNORE' if expand else 'INSERT') + ' INTO left_keys VALUES (?)'
         for row in left:
+            left_rows += 1
             value = row[left_column]
+            matches = 0
             if value:
                 try:
-                    database.execute('INSERT OR IGNORE INTO left_keys VALUES (?)' if expand else 'INSERT INTO left_keys VALUES (?)', (value,))
+                    first_occurrence = database.execute(insert_key, (value,)).rowcount == 1
                 except sqlite3.IntegrityError:
                     raise ValueError('Duplicate join keys would multiply rows; explicit expansion is required.') from None
-            matches = database.execute('SELECT cells FROM right_rows WHERE key=? ORDER BY position', (value,)) if value else ()
-            matched = False
-            for cells, in matches:
-                matched = True
-                write(row, json.loads(cells))
-            if not matched and kind in ('left', 'full'):
-                write(row, None)
+                for cells, in database.execute('SELECT cells FROM right_rows WHERE key=? ORDER BY position', (value,)):
+                    write(row, json.loads(cells))
+                    matches += 1
+                # A repeated left key creates more pairs but covers no new right rows.
+                if first_occurrence:
+                    matched_right += matches
+                matched_pairs += matches
+            if not matches:
+                unmatched_left += 1
+                if kind in ('left', 'full'):
+                    write(row, None)
         if kind in ('right', 'full'):
             for cells, in database.execute("SELECT cells FROM right_rows WHERE key='' OR NOT EXISTS (SELECT 1 FROM left_keys WHERE left_keys.key=right_rows.key) ORDER BY position"):
                 write(None, json.loads(cells))
         return {'rows': count, 'join': kind, 'key': key, 'other_key': other_key, 'right_column_names': mapping,
+                'left_rows': left_rows, 'right_rows': right_rows, 'matched_pairs': matched_pairs,
+                'unmatched_left': unmatched_left, 'unmatched_right': right_rows - matched_right,
                 'duplicate_expansion': expand, 'engine': 'streamed CSV with disposable SQLite index',
                 'matching': 'Exact text, including leading zeros and whitespace; empty keys never match.'}
 
@@ -351,7 +362,9 @@ def large_table_action(path, args):
         if action != 'inspect_table':
             output = publish_staged(path, label, suffix, staged)
             result.update(output=output, outputs=[output], summary='Saved a new ' + label + ' copy beside ' + path.name + '. Originals were not changed. ' +
-                          ('%d rows; empty keys were not matched.' % details['rows'] if action == 'join_tables' else 'Cell values remain text, including leading zeros and formula-like text.'))
+                          ('Output rows: %(rows)d. Matched pairs: %(matched_pairs)d. Unmatched left: %(unmatched_left)d. '
+                           'Unmatched right: %(unmatched_right)d. Empty keys never match.' % details
+                           if action == 'join_tables' else 'Cell values remain text, including leading zeros and formula-like text.'))
         return result
 
 
