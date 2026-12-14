@@ -45,7 +45,7 @@ Cleanup compares entire rows after whitespace and selected field cleanup. It kee
 
 ## Three orders went in and three came out. Why is one missing?
 
-An inner join can drop an order and repeat another one. In this [customer import exercise](docs/reconcile.md), a duplicate contact hides a missing match. Run the example locally, compare the source counts with the output and decide whether to proceed with the import.
+An inner join can drop an order and repeat another one. In this [customer import exercise](docs/reconcile.md), a duplicate contact hides a missing match. Run `convert-flower check-join orders.csv contacts.csv --key account` to locate missing or ambiguous matches before creating an export.
 
 ## Why did one order turn into two rows?
 

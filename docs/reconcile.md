@@ -10,6 +10,23 @@ A shop needs one contact per order. The export has three rows, just like the ord
 
 **Hold the import.** Confirm which contact belongs to B and obtain a verified contact for C. Picking the first match could send the order to the wrong location.
 
+## Check the files before exporting
+
+With Convert Flower installed, run the following in a new empty directory. These commands create two fictional inputs.
+
+```sh
+printf 'account,order\n001,A\n002,B\n003,C\n' > orders.csv
+printf 'account,contact\n001,North\n002,East\n002,West\n' > contacts.csv
+convert-flower check-join orders.csv contacts.csv --key account
+```
+
+Expect `review` and exit code 1. The report flags record 2 as ambiguous and record 3 as missing. Change the last contact from `002,West` to `003,West` in this example and repeat. Expect `completed` and exit code 0.
+
+- Use `--other-key code` if the lookup column is named `code`. A `.tsv` file uses tabs.
+- The check requires a nonempty source and exactly one matching lookup row for every source record. Multiple orders can share one contact. Unused contacts do not block this check.
+- The report lists up to five record numbers per problem, starting at 1 after the header. Blank lines are skipped and quoted multiline fields count as one record. The check uses temporary copies and saves no export.
+- An invalid file or missing column returns `problem` and exit code 1. A successful check cannot establish whether an assignment is correct.
+
 ## Reproduce the mismatch
 
 Run this Python example from the repository root in the project environment. It uses the Python data module and fictional CSV files in a temporary directory. The example explicitly allows duplicate keys to demonstrate the failure. By default, the converter refuses repeated nonempty keys.
