@@ -1,7 +1,9 @@
 """Audio petal: everyday format changes, plus the checked WAV/AIFF export that proves every sample survived."""
+import os
 import shutil
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from . import audio
 
@@ -18,15 +20,25 @@ def convert(path, to):
     if to not in CODECS:
         raise ValueError('Choose one of: ' + ', '.join(CODECS) + '.')
     codec, suffix = CODECS[to]
-    target = source.with_name('%s converted%s' % (source.stem, suffix))
-    n = 2
-    while target.exists():
-        target = source.with_name('%s converted %d%s' % (source.stem, n, suffix)); n += 1
-    done = subprocess.run([ffmpeg, '-nostdin', '-loglevel', 'error', '-n', '-i', str(source), '-vn', '-map_metadata', '0'] + codec + [str(target)],
-                          capture_output=True, text=True, timeout=1800)
-    if done.returncode or not target.exists():
-        target.unlink(missing_ok=True)
-        raise ValueError('ffmpeg could not convert this file: ' + done.stderr.strip()[:300])
+    # Keep partial encodes private. Publishing a hard link on the same volume
+    # reserves the name and makes the complete file visible in one operation.
+    with TemporaryDirectory(dir=source.parent, prefix='.flower-') as scratch:
+        encoded = Path(scratch) / ('audio' + suffix)
+        cmd = [ffmpeg, '-nostdin', '-loglevel', 'error', '-n', '-i', str(source),
+               '-vn', '-map_metadata', '0'] + codec + [str(encoded)]
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+        if done.returncode or not encoded.is_file() or not encoded.stat().st_size:
+            detail = done.stderr.strip()[:300] or 'No complete audio file was produced.'
+            raise ValueError('ffmpeg could not convert this file: ' + detail)
+        n = 1
+        while True:
+            number = '' if n == 1 else f' {n}'
+            target = source.with_name(f'{source.stem} converted{number}{suffix}')
+            try:
+                os.link(encoded, target)
+                break
+            except FileExistsError:
+                n += 1
     lossy = to in ('mp3', 'aac', 'ogg')
     return {'status': 'completed', 'output': str(target), 'outputs': [str(target)],
             'summary': 'Saved a %s copy%s; the original is unchanged.' % (to.upper(), ' (lossy: some detail is thrown away)' if lossy else '')}
