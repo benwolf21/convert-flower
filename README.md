@@ -33,6 +33,12 @@ If an older export has extra rows, keep the original file and export again from 
 
 [Six regression cases](tests/test_record_boundaries.py) check JSON round trips, CSV and TSV cleanup, and a table join. Run them with `python -m pytest -q tests/test_record_boundaries.py`.
 
+## Check a photo before sharing
+
+Choose **Privacy → See hidden data**. The preview shows up to 30 fields. It puts possible location, camera and author details first, even when they occur late in the file. A highlight is a prompt to review a field. Some values are harmless, and a short preview cannot rule out sensitive content. Inspect the saved copy again before sharing it.
+
+[Browser regression test](tests/browser-metadata.mjs) · With the local app running, Chrome and Playwright Core available, run `node tests/browser-metadata.mjs 8765`. It uses fictional metadata to check long lists, nested fields and ordinary conversion results on narrow and wide screens.
+
 ## Keyboard controls
 
 Tab through the flower or use the arrow keys to move between available tools. Home and End jump to the first and last available tools. Enter or Space opens the selected tool. Tab through the options and start the conversion. After it finishes, Tab reaches the download link. Clear selection returns focus to the file picker.
