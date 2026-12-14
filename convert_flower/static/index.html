@@ -28,7 +28,13 @@
   .flower svg path.hover { opacity: .08; }
   .flower svg path.off { fill: #000; opacity: .5; }
   .pill { position: absolute; transform: translate(-50%, -50%); font-weight: 700; font-size: 12px; color: #fff; padding: 5px 9px; border-radius: 999px;
-          background: rgba(0,0,0,.70); border: 1px solid rgba(255,255,255,.2); pointer-events: none; white-space: nowrap; transition: background .15s; }
+          background: rgba(0,0,0,.70); border: 1px solid rgba(255,255,255,.2); white-space: nowrap; transition: background .15s; }
+  .pill { z-index: 1; font-family: inherit; cursor: pointer; }
+  .go[aria-disabled=true] { opacity: .7; cursor: progress; }
+  .pill:disabled { cursor: default; }
+  .pill[aria-pressed=true] { box-shadow: 0 0 0 2px var(--tint); }
+  :focus-visible { outline: 3px solid #ffd385; outline-offset: 3px; }
+  .pill:focus-visible { z-index: 2; background: #101217; }
   .pill.on { background: rgba(0,0,0,.88); border-color: rgba(255,255,255,.6); }
   .pill.dim { opacity: .45; }
   .plus { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 14%; aspect-ratio: 1; border-radius: 50%; background: rgba(0,0,0,.8);
@@ -41,7 +47,7 @@
   .panel h2 { font: 600 20px -apple-system, "SF Pro Display", system-ui, sans-serif; margin: 0 0 4px; color: var(--tint); }
   .note { color: #9aa0a8; }
   .warn { color: #ffb547; }
-  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
   .tile { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); border-radius: 12px; padding: 11px 10px; font: inherit; font-weight: 600; color: #f2f3f5; cursor: pointer; text-align: left; }
   .tile:hover { border-color: color-mix(in srgb, var(--tint) 60%, transparent); }
   .tile.picked { background: color-mix(in srgb, var(--tint) 22%, transparent); border-color: var(--tint); }
@@ -55,9 +61,28 @@
   table.facts td { overflow-wrap: anywhere; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.08); vertical-align: top; }
   table.facts td:first-child { color: #9aa0a8; width: 48%; padding-right: 10px; }
   table.facts tr.hot td:last-child { color: #ffb547; }
-  .footer { color: #6f7680; font-size: 11px; text-align: center; }
+  .footer { color: #a6adb7; font-size: 11px; text-align: center; }
   input[type=file] { display: none; }
   @media (max-width: 900px) { .body { flex-direction: column; } .panel { width: auto; } .room { height: auto; } }
+  .toolbar { flex-wrap: wrap; }
+  .toolbar h1 { min-width: 0; }
+  .tile, .panel { min-width: 0; overflow-wrap: anywhere; }
+  @media (max-width: 540px) {
+    body { padding: 8px; }
+    .room { padding: 14px; }
+    .toolbar { gap: 8px; }
+    .toolbar h1 { font-size: 19px; }
+    .toolbar .cat { display: none; }
+    .toolbar button, .tile, .go, select, input { min-height: 44px; }
+    .toolbar .x { width: 36px; }
+    .btn { padding: 5px 8px; }
+    .pill { padding: 8px 7px; }
+    input, select { font-size: 16px; }
+    .flower { width: min(94%, 360px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .flower *, .flower img.art { transition: none; }
+  }
 </style>
 </head>
 <body>
@@ -65,21 +90,21 @@
   <div class="toolbar">
     <h1>Convert Flower</h1><span class="cat" id="cat"></span>
     <span class="grow"></span>
-    <button class="btn" id="choose">Choose a file</button>
-    <button class="x" id="clear" title="Clear selection" hidden>✕</button>
+    <button class="btn" id="choose" disabled>Choose a file</button>
+    <button class="x" id="clear" title="Clear selection" aria-label="Clear selection" hidden>✕</button>
   </div>
   <div class="body">
     <div class="column">
       <div class="flower" id="flower">
         <img class="art" id="art" src="/static/flower.webp" alt="Convert Flower">
         <svg id="wedges" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
-        <div id="pills"></div>
+        <div id="pills" role="group" aria-label="File tools"></div>
         <div class="plus">+</div>
         <div class="hit" id="hit"></div>
       </div>
-      <div class="caption" id="caption">Choose a petal, or drop any file.</div>
+      <div class="caption" id="caption" role="status">Choose a petal, or drop any file.</div>
     </div>
-    <section class="panel" id="panel"></section>
+    <section class="panel" id="panel" aria-label="Tool options"></section>
   </div>
   <div class="footer">Download your result to keep it. Processing stays on this computer.</div>
 </div>
@@ -111,22 +136,33 @@ const openIds = () => file ? new Set(file.petals.map(p => p.id)) : null;
 function draw() {
   const open = openIds();
   $('wedges').innerHTML = PETALS.map((p, i) => '<path d="' + wedge(i) + '" class="' + (hovered === i && (!open || open.has(p.id)) ? 'hover' : '') + (open && !open.has(p.id) ? ' off' : '') + '"/>').join('');
-  $('pills').innerHTML = PETALS.map((p, i) => '<div class="pill' + (category === p.id || hovered === i ? ' on' : '') + (open && !open.has(p.id) ? ' dim' : '') +
-    '" style="left:' + (50 + Math.cos(angle(i)) * 40) + '%;top:' + (50 + Math.sin(angle(i)) * 40) + '%">' + h(p.title) + '</div>').join('');
+  PETALS.forEach((p, i) => {
+    const button = $('pills').children[i];
+    button.disabled = loading || !!(open && !open.has(p.id));
+    button.classList.toggle('dim', button.disabled);
+    button.classList.toggle('on', category === p.id || hovered === i);
+    button.setAttribute('aria-pressed', String(category === p.id));
+  });
   const p = PETALS.find(x => x.id === category);
   $('art').src = p ? '/static/flower-' + p.id + '.webp' : '/static/flower.webp';
   document.documentElement.style.setProperty('--tint', p ? p.color : '#8aa0ff');
   document.documentElement.style.setProperty('--glow', p ? p.color : 'transparent');
   $('cat').textContent = p ? p.title : '';
   $('clear').hidden = !file && !category && !loading;
-  $('caption').innerHTML = file ? '<b>' + h(file.name) + '</b>' + h((file.identify.content_families || []).join(', ')) : 'Choose a petal, or drop any file.';
+  const caption = file ? '<b>' + h(file.name) + '</b>' + h((file.identify.content_families || []).join(', ')) : 'Choose a petal, or drop any file.';
+  if ($('caption').innerHTML !== caption) $('caption').innerHTML = caption;
 }
 
 async function upload(f) {
+  if (!PETALS.length) {
+    if (!$('retry')) $('panel').innerHTML = '<p role="status">Tools are loading. Drop the file again when the flower is ready.</p>';
+    return;
+  }
   const current = ++selection;
   file = category = null;
   loading = true;
   draw();
+  if ($('panel').contains(document.activeElement)) $('choose').focus();
   $('panel').innerHTML = '<h2>' + h(f.name) + '</h2><p class="note" role="status">Inspecting the file.</p>';
   let item;
   try {
@@ -167,7 +203,10 @@ function panel() {
 }
 
 function form(p, a, button) {
-  $('panel').querySelectorAll('.tile').forEach(b => b.classList.toggle('picked', b === button));
+  $('panel').querySelectorAll('.tile').forEach(b => {
+    b.classList.toggle('picked', b === button);
+    b.setAttribute('aria-pressed', String(b === button));
+  });
   $('form').innerHTML = a.options.map(o => '<label for="field-' + o.name + '">' + h(o.label) + '</label>' + (o.kind === 'choice'
       ? '<select id="field-' + o.name + '" name="' + o.name + '">' + o.choices.map(c => '<option' + (String(c) === String(o.default) ? ' selected' : '') + '>' + h(c) + '</option>').join('') + '</select>'
       : '<input id="field-' + o.name + '" name="' + o.name + '" value="' + h(o.default) + '">')).join('') + '<button class="go">' + h(a.label) + '</button>';
@@ -175,10 +214,11 @@ function form(p, a, button) {
   const output = $('out');
   output.replaceChildren();
   buttonRun.onclick = async () => {
-    if (buttonRun.disabled) return;
+    if (buttonRun.getAttribute('aria-disabled') === 'true') return;
     const controls = $('form').querySelectorAll('input,select,button');
     const options = {};
-    controls.forEach(i => { if (i.name) options[i.name] = i.value; i.disabled = true; });
+    controls.forEach(i => { if (i.name) options[i.name] = i.value; if (i !== buttonRun) i.disabled = true; });
+    buttonRun.setAttribute('aria-disabled', 'true');
     output.innerHTML = '<p class="note">Working.</p>';
     let res;
     try {
@@ -188,6 +228,7 @@ function form(p, a, button) {
     } catch {
       res = { status: 'problem', problem: 'Could not read the result. Check the local app and try again.' };
     } finally {
+      buttonRun.removeAttribute('aria-disabled');
       controls.forEach(i => { i.disabled = false; });
     }
     // The user may have switched files or actions while the request was running.
@@ -221,17 +262,62 @@ $('hit').addEventListener('click', e => {
   if (loading || !PETALS.length) return;
   const i = petalAt(e);
   if (i === null) return $('pick').click();
-  const open = openIds(); if (open && !open.has(PETALS[i].id)) return;
-  category = PETALS[i].id; draw(); panel();
+  $('pills').children[i].click();
 });
 $('choose').onclick = () => $('pick').click();
-$('clear').onclick = () => { selection++; loading = false; file = null; category = null; draw(); $('panel').innerHTML = WELCOME; };
+$('clear').onclick = () => { selection++; loading = false; file = null; category = null; draw(); $('panel').innerHTML = WELCOME; $('choose').focus(); };
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) upload(f); });
 $('pick').onchange = e => { if (e.target.files[0]) upload(e.target.files[0]); e.target.value = ''; };
 $('panel').innerHTML = WELCOME;
 document.documentElement.style.setProperty('--art', 'url(/static/flower.webp)');
-fetch('/api/petals').then(r => r.json()).then(p => { PETALS = p; draw(); if (file) panel(); });
+// Keep the same native buttons through hover and selection changes so the
+// focused tool remains reachable after the flower redraws.
+async function loadTools() {
+  const retrying = !!$('retry');
+  if (retrying) $('retry').disabled = true;
+  try {
+    const response = await fetch('/api/petals');
+    if (!response.ok) throw new Error();
+    const tools = await response.json();
+    if (!Array.isArray(tools) || tools.length !== COUNT) throw new Error();
+    const buttons = tools.map((tool, i) => {
+      const button = document.createElement('button');
+      button.className = 'pill';
+      button.textContent = tool.title;
+      button.style.left = (50 + Math.cos(angle(i)) * 40) + '%';
+      button.style.top = (50 + Math.sin(angle(i)) * 40) + '%';
+      button.setAttribute('aria-controls', 'panel');
+      button.onclick = () => {
+        if (category === tool.id) return;
+        category = tool.id;
+        draw();
+        panel();
+      };
+      button.onkeydown = event => {
+        const active = buttons.filter(item => !item.disabled);
+        const here = active.indexOf(button);
+        const targets = {ArrowLeft: here - 1, ArrowUp: here - 1, ArrowRight: here + 1,
+                         ArrowDown: here + 1, Home: 0, End: active.length - 1};
+        if (!Object.hasOwn(targets, event.key)) return;
+        event.preventDefault();
+        active[(targets[event.key] + active.length) % active.length].focus();
+      };
+      return button;
+    });
+    PETALS = tools;
+    $('pills').replaceChildren(...buttons);
+    draw();
+    $('choose').disabled = false;
+    $('panel').innerHTML = WELCOME;
+    if (retrying) $('choose').focus();
+  } catch {
+    $('panel').innerHTML = '<p role="alert" class="warn">Could not load the tools. Check the local app and retry.</p><button class="btn" id="retry">Retry</button>';
+    $('retry').onclick = loadTools;
+    if (retrying) $('retry').focus();
+  }
+}
+loadTools();
 </script>
 </body>
 </html>
