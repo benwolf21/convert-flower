@@ -324,7 +324,7 @@ def stream_payloads(path):
         if not line.strip():continue
         match=re.fullmatch(r'(\d+),([vas]),SHA256=([0-9a-fA-F]{64})',line.strip())
         if match is None or int(match[1])!=len(result):
-            raise ValueError('The copied media stream hashes could not be verified.')
+            raise ValueError('The copied media stream hashes could not be verified (ffmpeg printed %r).' % line.strip()[:120])
         result.append({'stream':int(match[1]),'kind':match[2],'packet_payload_sha256':match[3].lower()})
     if not result:raise ValueError('There are no copied audio, video or subtitle streams to verify.')
     return result
