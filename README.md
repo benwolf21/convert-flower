@@ -4,6 +4,8 @@
 
 # Convert Flower
 
+[![Tests](https://github.com/benwolf21/convert-flower/actions/workflows/tests.yml/badge.svg)](https://github.com/benwolf21/convert-flower/actions/workflows/tests.yml)
+
 Drop in a file, see what it really is, and turn it into what you need.
 
 Convert Flower is a file converter that runs on your own computer. You drop a file in the heart of the flower and it reads the file's real contents first, whatever its name says. Then the petals that can work with that file open: Images, Video, Audio, Archives, Text & data, Documents and Privacy. Every result is a new copy saved beside the original. The original is never changed, and nothing is uploaded anywhere.
