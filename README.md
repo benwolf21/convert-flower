@@ -31,7 +31,7 @@ Everyday files come in every format, and the usual answer is a different website
 - **The flower page** is a single HTML file served by Python's built-in HTTP server on `127.0.0.1` only. Uploads go to a temporary folder under a random token; file names are sanitised and downloads cannot leave that folder.
 - **The command line** runs every petal directly and prints JSON, so it can be scripted.
 - **The heavy lifting** is done by well-known tools: [ffmpeg](https://ffmpeg.org) for audio and video, [Pillow](https://python-pillow.org) for images, [pandoc](https://pandoc.org) for documents, libarchive for archives, and the Library of Congress's [bagit-python](https://github.com/LibraryOfCongress/bagit-python) (public domain, vendored) for BagIt.
-- **Tests:** 42 tests with pytest. They make real photos, videos, sounds, archives and tables at test time, run every petal on them and check the results, including that a photo's GPS and camera tags are really gone and that a malicious archive cannot write outside its folder.
+- **Tests:** The pytest checks make real photos, videos, sounds, archives and tables at test time, run every petal on them and check the results, including that a photo's GPS and camera tags are really gone and that a malicious archive cannot write outside its folder.
 
 ## Run it
 
@@ -47,15 +47,18 @@ convert-flower identify photo.pdf
 convert-flower privacy inspect holiday.jpg
 convert-flower images convert_format holiday.heic to=jpeg
 convert-flower video trim clip.mp4 start=00:00:05 end=00:00:12
+convert-flower audio checked_export mix.wav container=wav bits=24 rate=48000 dither=none
 convert-flower data clean_csv customers.csv
 convert-flower petals         # every petal and what it can do
 ```
+
+Each option takes the form `key=value`. Quote the entire option if the value contains spaces, as in `"text=Mix = take 3"`. A malformed or repeated option returns a JSON problem with exit code 1 before conversion starts.
 
 Video and audio need ffmpeg, and documents need pandoc (`brew install ffmpeg pandoc` on a Mac). Built and tested on macOS.
 
 ```bash
 pip install ".[test,archives]"
-pytest -q                     # the 42 tests
+pytest -q
 ```
 
 ## Screenshots
