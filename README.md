@@ -25,6 +25,14 @@ Everyday files come in every format, and the usual answer is a different website
 - **Documents.** Convert between Markdown, HTML, Word, OpenDocument, RTF, EPUB and plain text.
 - **Privacy.** See the hidden data inside photos, audio and video (GPS position, camera, dates, software, tags) in plain words, then save a clean copy. JPEG, PNG and WebP are cleaned without re-compressing the picture; video and audio streams are checked packet by packet after cleaning.
 
+## Keyboard controls
+
+Tab through the flower or use the arrow keys to move between available tools. Home and End jump to the first and last available tools. Enter or Space opens the selected tool. Tab through the options and start the conversion. After it finishes, Tab reaches the download link. Clear selection returns focus to the file picker.
+
+**En français** — Utilisez Tab ou les flèches pour parcourir les outils disponibles. Les touches Début et Fin permettent de passer au premier ou au dernier outil. Appuyez sur Entrée ou sur la barre d’espace pour ouvrir un outil. Après la conversion, appuyez sur Tab pour accéder au lien de téléchargement.
+
+[Browser regression test](tests/browser-keyboard.mjs) · With the local app running, Chrome, Node.js, Playwright Core and an FFmpeg build with libopus available, run `node tests/browser-keyboard.mjs`. Pass a local port number if you changed the default. The test generates a short stereo clip, simulates a failed startup request and checks keyboard navigation and conversion at three viewport sizes.
+
 ## How it's built
 
 - **Python 3.9 or newer**, one package (`convert_flower/`) with a module per petal and one list (`petals.py`) that says what each petal accepts and can do.
