@@ -1,5 +1,6 @@
 import json
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -55,8 +56,13 @@ def check(result, files, name):
     assert (files / name).exists()
 
 
+MAC_ONLY = {('images', 'convert_format'): 'macOS only: converts with sips', ('archives', 'bag'): 'macOS only: uses the macOS system library'}
+
+
 @pytest.mark.parametrize('petal,action,name,options', CASES)
 def test_petal(files, petal, action, name, options):
+    if sys.platform != 'darwin' and (petal, action) in MAC_ONLY:
+        pytest.skip(MAC_ONLY[(petal, action)])
     check(petals.run(petal, action, files / name, options), files, name)
 
 
