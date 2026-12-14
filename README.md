@@ -43,6 +43,10 @@ Expect **three rows kept and one duplicate removed**. The first two rows differ 
 
 Cleanup compares entire rows after whitespace and selected field cleanup. It keeps the first phone spelling, preserves a leading `+`, and compares extensions literally. Case differences in ticket IDs count. Recognized email fields still lowercase addresses. Run `python -m pytest -q tests/test_contact_cleanup.py` to reproduce these checks.
 
+## Three orders went in and three came out. Why is one missing?
+
+An inner join can drop an order and repeat another one. In this [customer import exercise](docs/reconcile.md), a duplicate contact hides a missing match. Run the example locally, compare the source counts with the output and decide whether to proceed with the import.
+
 ## Why did one order turn into two rows?
 
 A pickup note copied from another system can contain a carriage return. Earlier exports left that character unquoted when it appeared by itself. A CSV reader could then treat the second half of the note as another record.
