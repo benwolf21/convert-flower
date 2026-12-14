@@ -110,3 +110,64 @@ def test_real_checked_export_retains_all_stereo_frames(tmp_path):
     assert identity['status'] == 'verified_equal'
     assert identity['frames'] == 48000
     assert path.read_bytes() == raw
+
+
+def test_missing_vorbis_offers_only_known_alternatives_without_switching(source, monkeypatch):
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if '-encoders' in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout=' A....D libopus  Opus\n A....D flac  FLAC\n')
+        return subprocess.CompletedProcess(cmd, 1, stderr="Unknown encoder 'libvorbis'\n" + str(source))
+
+    monkeypatch.setattr(sound.subprocess, 'run', run)
+    result = sound.run({'action': 'convert', 'path': source, 'to': 'ogg'})
+    assert result['status'] == 'problem'
+    assert 'libvorbis' in result['problem']
+    assert 'OPUS' in result['problem'] and 'FLAC' in result['problem']
+    assert 'MP3' not in result['problem']
+    assert source.name not in result['problem']
+    assert len(calls) == 2 and '-encoders' in calls[1]
+    assert list(source.parent.iterdir()) == [source]
+
+
+@pytest.mark.parametrize('reason', ['timeout', 'decode', 'unavailable'])
+def test_failure_does_not_echo_private_paths_or_command_lines(source, monkeypatch, reason):
+    def run(cmd, **kwargs):
+        if reason == 'timeout' or '-encoders' in cmd:
+            raise subprocess.TimeoutExpired(cmd, 10)
+        detail = "Unknown encoder 'libvorbis'" if reason == 'unavailable' else 'Invalid data'
+        return subprocess.CompletedProcess(cmd, 1, stderr=detail + ' ' + str(source))
+
+    monkeypatch.setattr(sound.subprocess, 'run', run)
+    result = sound.run({'action': 'convert', 'path': source, 'to': 'ogg'})
+    assert result['status'] == 'problem'
+    assert source.name not in result['problem']
+    assert str(source.parent) not in result['problem']
+    assert list(source.parent.iterdir()) == [source]
+
+
+@pytest.mark.parametrize('target,encoder,codec', [
+    ('opus', 'libopus', 'opus'),
+    ('ogg', 'libvorbis', 'vorbis'),
+])
+def test_codec_and_channels_match_explicit_choice(tmp_path, target, encoder, codec):
+    import json
+    ffmpeg, ffprobe = (sound.shutil.which(name) for name in ('ffmpeg', 'ffprobe'))
+    if not ffmpeg or not ffprobe:
+        pytest.skip('requires ffmpeg and ffprobe')
+    encoders = subprocess.check_output([ffmpeg, '-hide_banner', '-encoders'], text=True)
+    if encoder not in encoders.split():
+        pytest.skip('encoder unavailable: ' + encoder)
+    source = tmp_path / 'stereo.wav'
+    raw = make_wave(source)
+    result = sound.run({'action': 'convert', 'path': source, 'to': target})
+    assert result['status'] == 'completed'
+    output = Path(result['output'])
+    assert output.suffix == '.' + target
+    assert 'lossy' in result['summary']
+    probe = subprocess.check_output([ffprobe, '-v', 'error', '-show_entries',
+                                     'stream=codec_name,channels', '-of', 'json', str(output)])
+    assert json.loads(probe)['streams'] == [{'codec_name': codec, 'channels': 2}]
+    assert source.read_bytes() == raw

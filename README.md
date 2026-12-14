@@ -19,7 +19,7 @@ Everyday files come in every format, and the usual answer is a different website
 - **What it really is.** Every file is identified by its bytes (with the system's `file` tool, and [Siegfried](https://github.com/richardlehane/siegfried) too when it is installed), and it says when the name and the contents disagree. A photo renamed `.pdf` is caught, saved under its real ending, and the right petals open.
 - **Images.** Convert between JPEG, PNG, TIFF and HEIC, resize, add a text watermark, shrink a PNG without losing a pixel, and score how sharp a picture is.
 - **Video.** Trim, compress, make a looping GIF, take the audio out, rotate, change the speed or remove the sound. Subtitles can be shifted or converted between SRT and VTT. Check cue timing and text before exporting. A negative shift clips cues that cross zero and reports any dropped cues. If all would disappear, no file is written. Conversion keeps plain cue text and timing, without VTT styles or placement.
-- **Audio.** Convert to MP3, AAC, FLAC, WAV, AIFF or OGG. These conversions publish the finished file using a hard link and pick a numbered name if another export gets there first. Use a destination volume that supports hard links. Checked WAV/AIFF export measures the new file and compares decoded samples for eligible integer PCM conversions. A matching report covers the decoded source supplied to the converter. [Troubleshoot an incomplete WAV in English or French](docs/incomplete-wav.md).
+- **Audio.** Convert to MP3, AAC, FLAC, WAV, AIFF, Ogg Vorbis or Opus. [Check encoder availability in English or French](docs/audio-encoders.md). These conversions publish the finished file using a hard link and pick a numbered name if another export gets there first. Use a destination volume that supports hard links. Checked WAV/AIFF export measures the new file and compares decoded samples for eligible integer PCM conversions. A matching report covers the decoded source supplied to the converter. [Troubleshoot an incomplete WAV in English or French](docs/incomplete-wav.md).
 - **Archives.** Extract ZIP, 7Z, RAR, TAR and Zstandard archives safely, or make ZIP, 7Z and TAR.GZ. Paths that try to escape the folder and archives that would grow too large are refused. Files can also be preserved as checksum-validated BagIt packages.
 - **Text & data.** Clean a CSV (empty rows, duplicate rows even when a phone number is written differently, shouting emails), inspect a table, and convert between CSV, JSON, YAML, TOML, XML and Excel. Large tables are streamed instead of loaded whole.
 - **Documents.** Convert between Markdown, HTML, Word, OpenDocument, RTF, EPUB and plain text.
@@ -47,6 +47,7 @@ convert-flower identify photo.pdf
 convert-flower privacy inspect holiday.jpg
 convert-flower images convert_format holiday.heic to=jpeg
 convert-flower video trim clip.mp4 start=00:00:05 end=00:00:12
+convert-flower audio convert mix.wav to=opus
 convert-flower audio checked_export mix.wav container=wav bits=24 rate=48000 dither=none
 convert-flower data clean_csv customers.csv
 convert-flower petals         # every petal and what it can do
