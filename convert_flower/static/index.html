@@ -65,7 +65,7 @@
   <div class="toolbar">
     <h1>Convert Flower</h1><span class="cat" id="cat"></span>
     <span class="grow"></span>
-    <button class="btn" id="choose">Choose files</button>
+    <button class="btn" id="choose">Choose a file</button>
     <button class="x" id="clear" title="Clear selection" hidden>✕</button>
   </div>
   <div class="body">
@@ -81,16 +81,17 @@
     </div>
     <section class="panel" id="panel"></section>
   </div>
-  <div class="footer">Saves a copy beside the original. Nothing leaves this computer.</div>
+  <div class="footer">Download your result to keep it. Processing stays on this computer.</div>
 </div>
 <input type="file" id="pick">
 <script>
 const $ = id => document.getElementById(id);
 const h = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let PETALS = [], file = null, category = null, hovered = null;
+let selection = 0, loading = false;
 const COUNT = 7, angle = i => (-90 + i * 360 / COUNT) * Math.PI / 180;
 const FAMILY = { image: 'images', video: 'video', audio: 'audio', archive: 'archives', 'text/data': 'data', document: 'documents', text: 'data', data: 'data' };
-const WELCOME = '<h2>Drop any file</h2><p class="note">Photos, video, sound, archives, spreadsheets, data and documents. Everything stays on this computer, and every result is a new copy saved beside the original.</p>';
+const WELCOME = '<h2>Drop any file</h2><p class="note">Photos, video, sound, archives, spreadsheets, data and documents. Everything stays on this computer, and you can download the result as a separate copy.</p>';
 
 function wedge(i) {
   const half = Math.PI / COUNT, m = angle(i), p = (a, s) => [50 + Math.cos(a) * 50 * s, 50 + Math.sin(a) * 50 * s];
@@ -117,15 +118,32 @@ function draw() {
   document.documentElement.style.setProperty('--tint', p ? p.color : '#8aa0ff');
   document.documentElement.style.setProperty('--glow', p ? p.color : 'transparent');
   $('cat').textContent = p ? p.title : '';
-  $('clear').hidden = !file && !category;
+  $('clear').hidden = !file && !category && !loading;
   $('caption').innerHTML = file ? '<b>' + h(file.name) + '</b>' + h((file.identify.content_families || []).join(', ')) : 'Choose a petal, or drop any file.';
 }
 
 async function upload(f) {
-  $('panel').innerHTML = '<h2>' + h(f.name) + '</h2><p class="note">Finding out what this file really is.</p>';
-  const r = await fetch('/api/upload', { method: 'POST', headers: { 'X-Filename': encodeURIComponent(f.name) }, body: f });
-  file = await r.json();
-  if (file.problem) { $('panel').innerHTML = '<p class="warn">' + h(file.problem) + '</p>'; file = null; return; }
+  const current = ++selection;
+  file = category = null;
+  loading = true;
+  draw();
+  $('panel').innerHTML = '<h2>' + h(f.name) + '</h2><p class="note" role="status">Inspecting the file.</p>';
+  let item;
+  try {
+    const r = await fetch('/api/upload', { method: 'POST', headers: { 'X-Filename': encodeURIComponent(f.name) }, body: f });
+    item = await r.json();
+    if (!r.ok && !item.problem) throw new Error();
+  } catch {
+    item = { problem: 'Could not inspect the file. Check that the local app is running and choose the file again.' };
+  }
+  if (current !== selection) return;
+  loading = false;
+  if (item.problem) {
+    draw();
+    $('panel').innerHTML = '<p class="warn" role="alert">' + h(item.problem) + '</p>';
+    return;
+  }
+  file = item;
   const ids = file.petals.map(p => p.id), fam = (file.identify.content_families || [])[0];
   category = ids.includes(FAMILY[fam]) ? FAMILY[fam] : ids.find(i => i !== 'archives') || ids[0] || null;
   draw(); panel();
@@ -143,22 +161,38 @@ function panel() {
   if (!p) { $('panel').innerHTML = '<h2>' + h(file.name) + '</h2>' + head + '<p class="note">No petal can open this file yet.</p>'; return; }
   const allowed = new Set((file.petals.find(x => x.id === p.id) || { actions: [] }).actions);
   const actions = p.actions.filter(a => allowed.has(a.id));
-  $('panel').innerHTML = '<h2>' + h(p.title) + '</h2>' + head + '<div class="tiles">' + actions.map(a => '<button class="tile" data-a="' + a.id + '">' + h(a.label) + '</button>').join('') + '</div><div id="form"></div><div id="out"></div>';
+  $('panel').innerHTML = '<h2>' + h(p.title) + '</h2>' + head + '<div class="tiles">' + actions.map(a => '<button class="tile" data-a="' + a.id + '">' + h(a.label) + '</button>').join('') + '</div><div id="form"></div><div id="out" role="status"></div>';
   $('panel').querySelectorAll('.tile').forEach(b => b.onclick = () => form(p, actions.find(a => a.id === b.dataset.a), b));
   if (actions[0]) form(p, actions[0], $('panel').querySelector('.tile'));
 }
 
 function form(p, a, button) {
   $('panel').querySelectorAll('.tile').forEach(b => b.classList.toggle('picked', b === button));
-  $('form').innerHTML = a.options.map(o => '<label>' + h(o.label) + '</label>' + (o.kind === 'choice'
-      ? '<select name="' + o.name + '">' + o.choices.map(c => '<option' + (String(c) === String(o.default) ? ' selected' : '') + '>' + h(c) + '</option>').join('') + '</select>'
-      : '<input name="' + o.name + '" value="' + h(o.default) + '">')).join('') + '<button class="go">' + h(a.label) + '</button>';
-  $('form').querySelector('.go').onclick = async () => {
-    const options = {}; $('form').querySelectorAll('input,select').forEach(i => options[i.name] = i.value);
-    $('out').innerHTML = '<p class="note">Working.</p>';
-    const r = await fetch('/api/run', { method: 'POST', body: JSON.stringify({ token: file.token, name: file.name, petal: p.id, action: a.id, options }) });
-    const res = await r.json();
-    $('out').innerHTML = '<div class="result">' + (res.status === 'problem' ? '<p class="warn">' + h(res.problem) + '</p>' : '<p>' + h(res.summary || 'Done.') + '</p>') +
+  $('form').innerHTML = a.options.map(o => '<label for="field-' + o.name + '">' + h(o.label) + '</label>' + (o.kind === 'choice'
+      ? '<select id="field-' + o.name + '" name="' + o.name + '">' + o.choices.map(c => '<option' + (String(c) === String(o.default) ? ' selected' : '') + '>' + h(c) + '</option>').join('') + '</select>'
+      : '<input id="field-' + o.name + '" name="' + o.name + '" value="' + h(o.default) + '">')).join('') + '<button class="go">' + h(a.label) + '</button>';
+  const buttonRun = $('form').querySelector('.go');
+  const output = $('out');
+  output.replaceChildren();
+  buttonRun.onclick = async () => {
+    if (buttonRun.disabled) return;
+    const controls = $('form').querySelectorAll('input,select,button');
+    const options = {};
+    controls.forEach(i => { if (i.name) options[i.name] = i.value; i.disabled = true; });
+    output.innerHTML = '<p class="note">Working.</p>';
+    let res;
+    try {
+      const r = await fetch('/api/run', { method: 'POST', body: JSON.stringify({ token: file.token, name: file.name, petal: p.id, action: a.id, options }) });
+      res = await r.json();
+      if (!r.ok && !res.problem) throw new Error();
+    } catch {
+      res = { status: 'problem', problem: 'Could not read the result. Check the local app and try again.' };
+    } finally {
+      controls.forEach(i => { i.disabled = false; });
+    }
+    // The user may have switched files or actions while the request was running.
+    if (!buttonRun.isConnected) return;
+    output.innerHTML = '<div class="result">' + (res.status === 'problem' ? '<p class="warn">' + h(res.problem) + '</p>' : '<p>' + h(res.summary || 'Done.') + '</p>') +
       (res.files || []).map(x => '<a href="' + x.url + '">↓ ' + h(x.name) + '</a>').join('') +
       (res.preview ? '<pre>' + h(res.preview) + '</pre>' : '') + facts(res.metadata || res.details || res.ranked) + '</div>';
   };
@@ -184,19 +218,20 @@ function facts(v) {
 $('hit').addEventListener('mousemove', e => { const i = petalAt(e); if (i !== hovered) { hovered = i; draw(); } });
 $('hit').addEventListener('mouseleave', () => { hovered = null; draw(); });
 $('hit').addEventListener('click', e => {
+  if (loading || !PETALS.length) return;
   const i = petalAt(e);
   if (i === null) return $('pick').click();
   const open = openIds(); if (open && !open.has(PETALS[i].id)) return;
   category = PETALS[i].id; draw(); panel();
 });
 $('choose').onclick = () => $('pick').click();
-$('clear').onclick = () => { file = null; category = null; draw(); $('panel').innerHTML = WELCOME; };
+$('clear').onclick = () => { selection++; loading = false; file = null; category = null; draw(); $('panel').innerHTML = WELCOME; };
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) upload(f); });
 $('pick').onchange = e => { if (e.target.files[0]) upload(e.target.files[0]); e.target.value = ''; };
 $('panel').innerHTML = WELCOME;
 document.documentElement.style.setProperty('--art', 'url(/static/flower.webp)');
-fetch('/api/petals').then(r => r.json()).then(p => { PETALS = p; draw(); });
+fetch('/api/petals').then(r => r.json()).then(p => { PETALS = p; draw(); if (file) panel(); });
 </script>
 </body>
 </html>

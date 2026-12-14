@@ -8,7 +8,7 @@ import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from . import petals
 
@@ -23,11 +23,19 @@ REAL_ENDING = {'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', '
 
 def safe_name(name):
     name = re.sub(r'[^\w .()\-]+', '_', Path(unquote(name or 'file')).name).strip(' .')
-    return name[:120] or 'file'
+    if len(name.encode('utf-8')) > 120:
+        suffix = Path(name).suffix
+        if len(suffix.encode('utf-8')) > 24:
+            suffix = ''
+        prefix = name.encode('utf-8')[:120 - len(suffix.encode('utf-8'))]
+        name = prefix.decode('utf-8', errors='ignore') + suffix
+    return name or 'file'
 
 
 class Flower(BaseHTTPRequestHandler):
     server_version = 'ConvertFlower'
+    active_folders = set()
+    active_lock = threading.Lock()
 
     def log_message(self, *args):
         pass
@@ -60,14 +68,20 @@ class Flower(BaseHTTPRequestHandler):
         m = re.fullmatch(r'/api/file/([0-9a-f]{32})/(.+)', self.path)
         if m:
             try:
-                file = (self.folder(m.group(1)) / safe_name(m.group(2))).resolve()
+                # Published names include converter suffixes beyond the upload limit.
+                name = unquote(m.group(2))
+                if Path(name).name != name:
+                    raise ValueError
+                file = (self.folder(m.group(1)) / name).resolve()
                 if file.parent != (WORK / m.group(1)).resolve() or not file.is_file():
                     raise ValueError
             except ValueError:
                 return self.reply(404, {'problem': 'not found'})
             self.send_response(200)
             self.send_header('Content-Type', 'application/octet-stream')
-            self.send_header('Content-Disposition', 'attachment; filename="%s"' % file.name.replace('"', ''))
+            fallback = re.sub(r'[^a-zA-Z0-9_. -]', '_', file.name)
+            self.send_header('Content-Disposition',
+                             f'''attachment; filename="{fallback}"; filename*=UTF-8''{quote(file.name)}''')
             self.send_header('Content-Length', str(file.stat().st_size))
             self.end_headers()
             with file.open('rb') as f:
@@ -92,11 +106,15 @@ class Flower(BaseHTTPRequestHandler):
                         break
                     f.write(chunk)
                     left -= len(chunk)
+            if left:
+                target.unlink()
+                folder.rmdir()
+                return self.reply(400, {'problem': 'The upload stopped early. Choose the complete file again.'})
             found = petals.identify_file(target)
             note = None
             real = REAL_ENDING.get((found.get('system_file') or {}).get('mime'))
             if found.get('disagreements') and real and target.suffix.lower() != real:
-                fixed = target.with_suffix(real)
+                fixed = folder / safe_name(target.with_suffix(real).name)
                 target.rename(fixed)
                 note = 'Saved it as %s so the right petals open.' % fixed.name
                 target = fixed
@@ -104,10 +122,18 @@ class Flower(BaseHTTPRequestHandler):
                                     'identify': {k: found.get(k) for k in ('status', 'summary', 'content_families', 'disagreements', 'extension')},
                                     'petals': petals.petals_for(target.name)})
         if self.path == '/api/run':
+            active = None
             try:
                 body = json.loads(self.rfile.read(min(size, 65536)) or b'{}')
                 folder = self.folder(body.get('token'))
                 source = folder / safe_name(body.get('name'))
+                # Each download list is a directory diff. Keep one writer per upload.
+                with self.active_lock:
+                    if folder not in self.active_folders:
+                        self.active_folders.add(folder)
+                        active = folder
+                if active is None:
+                    return self.reply(409, {'status': 'problem', 'problem': 'This file is still processing. Try again when it finishes.'})
                 before = {p.name for p in folder.iterdir()}
                 result = petals.run(body.get('petal', ''), body.get('action', ''), source, body.get('options') or {})
                 made = sorted(p.name for p in folder.iterdir() if p.name not in before and p.is_file())
@@ -118,10 +144,14 @@ class Flower(BaseHTTPRequestHandler):
                 preview = next((folder / n for n in made if (folder / n).suffix.lower() in TEXT_ENDINGS and (folder / n).stat().st_size < 200_000), None)
                 if preview:
                     result['preview'] = '\n'.join(preview.read_text(errors='replace').splitlines()[:12])
-                result['files'] = [{'name': n, 'url': '/api/file/%s/%s' % (body['token'], n)} for n in made]
+                result['files'] = [{'name': n, 'url': '/api/file/%s/%s' % (body['token'], quote(n))} for n in made]
                 return self.reply(200, result)
             except (ValueError, KeyError, OSError) as error:
                 return self.reply(400, {'status': 'problem', 'problem': str(error)})
+            finally:
+                if active is not None:
+                    with self.active_lock:
+                        self.active_folders.discard(active)
         self.reply(404, {'problem': 'not found'})
 
 
