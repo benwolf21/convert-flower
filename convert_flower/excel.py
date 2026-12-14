@@ -28,6 +28,9 @@ def workbook(headers, records, limit):
             text.set('{http://www.w3.org/XML/1998/namespace}space', 'preserve')
             text.text = value
     document = ET.tostring(sheet, encoding='utf-8', xml_declaration=True)
+    # XML readers normalize literal CR and CRLF to LF. Encode CR after
+    # serialization so the writer has already escaped any user-supplied '&'.
+    document = document.replace(b'\r', b'&#13;')
     if len(document) > limit: raise ValueError('The spreadsheet exceeds the output limit; choose a smaller table.')
     output = io.BytesIO()
     with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
