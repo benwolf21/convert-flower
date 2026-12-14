@@ -241,6 +241,42 @@ class TableOutput:
         return self.output.write(text)
 
 
+def check_join(path, other, args, folder):
+    """Require one lookup row per source record without expanding the join."""
+    with table_stream(path, args.get('delimiter')) as (headers, rows), \
+            table_stream(other, args.get('other_delimiter')) as (lookup, contacts), \
+            closing(sqlite3.connect(str(folder / 'counts.sqlite'))) as db:
+        key = args.get('key')
+        other_key = args.get('other_key') or key
+        if key not in headers:
+            raise ValueError('Source column not found. Check --key.')
+        if other_key not in lookup:
+            raise ValueError('Lookup column not found. Check --other-key.')
+        left, right = headers.index(key), lookup.index(other_key)
+        db.execute('CREATE TABLE counts (key TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID')
+        db.executemany('INSERT INTO counts VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET n=n+1',
+                       ((row[right],) for row in contacts if row[right]))
+        details = dict(records=0, unique_match=0, missing=0, ambiguous=0,
+                       missing_examples=[], ambiguous_examples=[])
+        for number, row in enumerate(rows, 1):
+            details['records'] = number
+            match = db.execute('SELECT n FROM counts WHERE key=?', (row[left],)).fetchone()
+            if match == (1,):
+                details['unique_match'] += 1
+                continue
+            category = 'ambiguous' if match else 'missing'
+            details[category] += 1
+            examples = details[category + '_examples']
+            if len(examples) < 5:
+                examples.append(number)
+        if not details['records']:
+            return {'status': 'review', 'details': details, 'summary': 'No source records to check.'}
+        if details['missing'] or details['ambiguous']:
+            return {'status': 'review', 'details': details,
+                    'summary': 'Review the missing or ambiguous matches.'}
+        return {'status': 'completed', 'details': details, 'summary': 'Each record has one match.'}
+
+
 def join_tables(path, other, args, output, folder):
     with table_stream(path, args.get('delimiter')) as (left_headers, left), \
             table_stream(other, args.get('other_delimiter')) as (right_headers, right), \
@@ -330,16 +366,19 @@ def csv_to_json(path, args, output):
 
 def large_table_action(path, args):
     action = args['action']
-    with tempfile.TemporaryDirectory(prefix='.convert-data-', dir=None if action == 'inspect_table' else path.parent) as temporary:
+    read_only = action in ('inspect_table', 'check_join')
+    with tempfile.TemporaryDirectory(prefix='.convert-data-', dir=None if read_only else path.parent) as temporary:
         folder = Path(temporary)
         snapshot = folder / ('left' + path.suffix)
         sources = [(path, table_snapshot(path, snapshot))]
         other = None
-        if action == 'join_tables':
+        if action in ('join_tables', 'check_join'):
             original = source_file(args.get('other'), MAX_TABLE_BYTES)
             other = folder / ('right' + original.suffix)
             sources.append((original, table_snapshot(original, other)))
-        if action == 'inspect_table':
+        if action == 'check_join':
+            result = check_join(snapshot, other, args, folder)
+        elif action == 'inspect_table':
             with table_stream(snapshot, args.get('delimiter')) as (headers, rows):
                 count = sum(1 for _ in rows)
             result = {'status': 'completed', 'columns': headers, 'records': count,
@@ -359,7 +398,7 @@ def large_table_action(path, args):
             result = {'status': 'completed', 'details': details}
         if any(table_revision(original) != before for original, before in sources):
             raise ValueError('A source table changed during processing; no output was accepted.')
-        if action != 'inspect_table':
+        if not read_only:
             output = publish_staged(path, label, suffix, staged)
             result.update(output=output, outputs=[output], summary='Saved a new ' + label + ' copy beside ' + path.name + '. Originals were not changed. ' +
                           ('Output rows: %(rows)d. Matched pairs: %(matched_pairs)d. Unmatched left: %(unmatched_left)d. '
@@ -516,7 +555,7 @@ def run(args):
         if not isinstance(args, dict):
             raise ValueError('Supply the data action and file as an object.')
         action = args.get('action')
-        streaming = action in ('inspect_table', 'join_tables', 'csv_to_json')
+        streaming = action in ('inspect_table', 'check_join', 'join_tables', 'csv_to_json')
         path = source_file(args.get('path'), MAX_TABLE_BYTES if streaming else MAX_BYTES)
         if streaming:
             return large_table_action(path, args)
