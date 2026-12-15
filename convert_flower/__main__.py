@@ -55,6 +55,8 @@ def main(argv=None):
     p.add_argument('lookup')
     p.add_argument('--key', required=True, help='source column name')
     p.add_argument('--other-key', help='lookup column name if different')
+    p.add_argument('--expected-column', help='source column with independently confirmed values')
+    p.add_argument('--actual-column', help='lookup column to compare with --expected-column')
     p = sub.add_parser('serve', help='open the flower in your browser')
     p.add_argument('--port', type=int, default=8765)
     p.add_argument('--no-browser', action='store_true')
@@ -82,7 +84,8 @@ def main(argv=None):
     if args.command == 'check-join':
         from . import data
         result = data.run(dict(action='check_join', path=args.source, other=args.lookup,
-                               key=args.key, other_key=args.other_key))
+                               key=args.key, other_key=args.other_key,
+                               expected_column=args.expected_column, actual_column=args.actual_column))
         print(json.dumps(result, indent=2))
         return 0 if result['status'] == 'completed' else 1
     if args.command == 'identify':

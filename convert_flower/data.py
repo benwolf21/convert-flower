@@ -303,24 +303,54 @@ def check_join(path, other, args, folder):
         if other_key not in lookup:
             raise ValueError('Lookup column not found. Check --other-key.')
         left, right = headers.index(key), lookup.index(other_key)
-        db.execute('CREATE TABLE counts (key TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID')
-        db.executemany('INSERT INTO counts VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET n=n+1',
-                       ((row[right],) for row in contacts if row[right]))
+        expected, actual = args.get('expected_column'), args.get('actual_column')
+        verify = expected is not None or actual is not None
+        if verify:
+            if expected is None or actual is None:
+                raise ValueError('Use --expected-column and --actual-column together.')
+            if expected not in headers or actual not in lookup:
+                raise ValueError('Check --expected-column in the source and --actual-column in the lookup.')
+            if expected == key or actual == other_key:
+                raise ValueError('Choose comparison columns separate from the join keys.')
+            expected_index, actual_index = headers.index(expected), lookup.index(actual)
+
+        # Keep only one candidate per distinct key. A second row makes the
+        # assignment ambiguous even if both rows contain the same contact.
+        db.execute('CREATE TABLE counts (key TEXT PRIMARY KEY, n INTEGER NOT NULL, candidate TEXT) WITHOUT ROWID')
+        db.executemany('INSERT INTO counts VALUES (?, 1, ?) '
+                       'ON CONFLICT(key) DO UPDATE SET n=n+1, candidate=NULL',
+                       ((row[right], row[actual_index] if verify else None)
+                        for row in contacts if row[right] and (not verify or row[right].strip())))
         details = dict(records=0, unique_match=0, missing=0, ambiguous=0,
                        missing_examples=[], ambiguous_examples=[])
+        if verify:
+            details.update(verified=0, mismatched=0, mismatched_examples=[])
         for number, row in enumerate(rows, 1):
             details['records'] = number
-            match = db.execute('SELECT n FROM counts WHERE key=?', (row[left],)).fetchone()
-            if match == (1,):
+            match = db.execute('SELECT n,candidate FROM counts WHERE key=?', (row[left],)).fetchone()
+            if match and match[0] == 1:
                 details['unique_match'] += 1
-                continue
-            category = 'ambiguous' if match else 'missing'
+                if not verify:
+                    continue
+                value = row[expected_index]
+                if value.strip() and value == match[1]:
+                    details['verified'] += 1
+                    continue
+                category = 'mismatched'
+            else:
+                category = 'ambiguous' if match else 'missing'
             details[category] += 1
             examples = details[category + '_examples']
             if len(examples) < 5:
                 examples.append(number)
         if not details['records']:
             return {'status': 'review', 'details': details, 'summary': 'No source records to check.'}
+        if verify:
+            if details['verified'] != details['records']:
+                return {'status': 'review', 'details': details,
+                        'summary': 'Check missing, ambiguous or mismatched assignments before importing.'}
+            return {'status': 'completed', 'details': details,
+                    'summary': 'Each record has one match with the expected value.'}
         if details['missing'] or details['ambiguous']:
             return {'status': 'review', 'details': details,
                     'summary': 'Review the missing or ambiguous matches.'}
