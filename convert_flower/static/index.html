@@ -118,6 +118,16 @@ const COUNT = 7, angle = i => (-90 + i * 360 / COUNT) * Math.PI / 180;
 const FAMILY = { image: 'images', video: 'video', audio: 'audio', archive: 'archives', 'text/data': 'data', document: 'documents', text: 'data', data: 'data' };
 const WELCOME = '<h2>Drop any file</h2><p class="note">Photos, video, sound, archives, spreadsheets, data and documents. Everything stays on this computer, and you can download the result as a separate copy.</p>';
 
+// Keep only links for this upload, never previews or copies of file contents.
+const downloads = new Map();
+const downloadLink = x => '<a href="' + h(x.url) + '">↓ ' + h(x.name) + '</a>';
+function showDownloads() {
+  const visible = new Set(Array.from($('out').querySelectorAll('a'), a => a.getAttribute('href')));
+  const other = Array.from(downloads.values()).filter(x => !visible.has(x.url));
+  $('downloads').innerHTML = other.length ? '<div class="result"><strong>Other downloads for this file</strong>' +
+    other.map(downloadLink).join('') + '<p class="note">Save these before clearing or choosing another file.</p></div>' : '';
+}
+
 function wedge(i) {
   const half = Math.PI / COUNT, m = angle(i), p = (a, s) => [50 + Math.cos(a) * 50 * s, 50 + Math.sin(a) * 50 * s];
   const pts = [p(m - half, .17)];
@@ -159,6 +169,7 @@ async function upload(f) {
     return;
   }
   const current = ++selection;
+  downloads.clear();
   file = category = null;
   loading = true;
   draw();
@@ -197,7 +208,7 @@ function panel() {
   if (!p) { $('panel').innerHTML = '<h2>' + h(file.name) + '</h2>' + head + '<p class="note">No petal can open this file yet.</p>'; return; }
   const allowed = new Set((file.petals.find(x => x.id === p.id) || { actions: [] }).actions);
   const actions = p.actions.filter(a => allowed.has(a.id));
-  $('panel').innerHTML = '<h2>' + h(p.title) + '</h2>' + head + '<div class="tiles">' + actions.map(a => '<button class="tile" data-a="' + a.id + '">' + h(a.label) + '</button>').join('') + '</div><div id="form"></div><div id="out" role="status"></div>';
+  $('panel').innerHTML = '<h2>' + h(p.title) + '</h2>' + head + '<div class="tiles">' + actions.map(a => '<button class="tile" data-a="' + a.id + '">' + h(a.label) + '</button>').join('') + '</div><div id="form"></div><div id="out" role="status"></div><div id="downloads" role="status"></div>';
   $('panel').querySelectorAll('.tile').forEach(b => b.onclick = () => form(p, actions.find(a => a.id === b.dataset.a), b));
   if (actions[0]) form(p, actions[0], $('panel').querySelector('.tile'));
 }
@@ -213,13 +224,16 @@ function form(p, a, button) {
   const buttonRun = $('form').querySelector('.go');
   const output = $('out');
   output.replaceChildren();
+  showDownloads();
   buttonRun.onclick = async () => {
     if (buttonRun.getAttribute('aria-disabled') === 'true') return;
+    const current = selection;
     const controls = $('form').querySelectorAll('input,select,button');
     const options = {};
     controls.forEach(i => { if (i.name) options[i.name] = i.value; if (i !== buttonRun) i.disabled = true; });
     buttonRun.setAttribute('aria-disabled', 'true');
     output.innerHTML = '<p class="note">Working.</p>';
+    showDownloads();
     let res;
     try {
       const r = await fetch('/api/run', { method: 'POST', body: JSON.stringify({ token: file.token, name: file.name, petal: p.id, action: a.id, options }) });
@@ -232,10 +246,13 @@ function form(p, a, button) {
       controls.forEach(i => { i.disabled = false; });
     }
     // The user may have switched files or actions while the request was running.
-    if (!buttonRun.isConnected) return;
+    if (current !== selection) return;
+    for (const item of res.files || []) downloads.set(item.url, item);
+    if (!buttonRun.isConnected) return showDownloads();
     output.innerHTML = '<div class="result">' + (res.status === 'problem' ? '<p class="warn">' + h(res.problem) + '</p>' : '<p>' + h(res.summary || 'Done.') + '</p>') +
-      (res.files || []).map(x => '<a href="' + x.url + '">↓ ' + h(x.name) + '</a>').join('') +
+      (res.files || []).map(downloadLink).join('') +
       (res.preview ? '<pre>' + h(res.preview) + '</pre>' : '') + facts(res.metadata || res.details || res.ranked, Boolean(res.metadata)) + '</div>';
+    showDownloads();
   };
 }
 
@@ -284,7 +301,7 @@ $('hit').addEventListener('click', e => {
   $('pills').children[i].click();
 });
 $('choose').onclick = () => $('pick').click();
-$('clear').onclick = () => { selection++; loading = false; file = null; category = null; draw(); $('panel').innerHTML = WELCOME; $('choose').focus(); };
+$('clear').onclick = () => { selection++; downloads.clear(); loading = false; file = null; category = null; draw(); $('panel').innerHTML = WELCOME; $('choose').focus(); };
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) upload(f); });
 $('pick').onchange = e => { if (e.target.files[0]) upload(e.target.files[0]); e.target.value = ''; };
