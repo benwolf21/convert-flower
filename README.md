@@ -47,6 +47,8 @@ Cleanup compares entire rows after whitespace and selected field cleanup. It kee
 
 An inner join can drop an order and repeat another one. In this [customer import exercise](docs/reconcile.md), a duplicate contact hides a missing match. Run `convert-flower check-join orders.csv contacts.csv --key account` to locate missing or ambiguous matches before creating an export.
 
+Even a perfect match count can send a ticket to the wrong person. [Try a three-ticket import](https://benwolf21.github.io/imports/) or [check the approved recipient for each record](docs/reconcile.md#catch-a-swap-that-passes-the-count-check) with the command line.
+
 ## Did an API response change after a release?
 
 Save two JSON responses locally and run `convert-flower compare-json before.json after.json`. The command writes a new report beside the first file. Keep the report private if either input contains customer data. It includes changed values.

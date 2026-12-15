@@ -10,6 +10,34 @@ A shop needs one contact per order. The export has three rows, just like the ord
 
 **Hold the import.** Confirm which contact belongs to B and obtain a verified contact for C. Picking the first match could send the order to the wrong location.
 
+## Catch a swap that passes the count check
+
+A support team has already confirmed the intended recipient for each ticket. During migration, East and West trade account numbers. Both still have exactly one match.
+
+With the current repository version of Convert Flower, run this example in a new empty directory.
+
+```sh
+printf 'ticket,account,expected\nA,001,North\nB,002,East\nC,003,West\n' > tickets.csv
+printf 'account,contact\n001,North\n003,East\n002,West\n' > contacts.csv
+convert-flower check-join tickets.csv contacts.csv --key account
+convert-flower check-join tickets.csv contacts.csv --key account --expected-column expected --actual-column contact
+```
+
+| Check | Status | What to do |
+| --- | --- | --- |
+| Account only | `completed` · 3 unique matches | Verify the recipient before sending anything. |
+| Account and recipient | `review` · 1 verified, 2 mismatched | Hold records 2 and 3. Confirm the assignments with the customer. |
+| After correcting East to 002 and West to 003 | `completed` · 3 verified | Test the corrected batch and confirm delivery with the receiving team. |
+
+The expected column must come from an independent record. Copying the destination into both columns would hide the error. For real imports, use stable recipient IDs when names are shared. The check covers source records, so unused contacts in the lookup do not block it.
+
+- Each source record must have one lookup row. Zero matches count as missing. Multiple matches count as ambiguous, even if the contacts agree.
+- With both flags, a blank or whitespace-only key counts as missing. Among unique matches, both comparison values must be nonblank and exactly equal. Case, leading zeros, accents and surrounding spaces matter.
+- `unique_match = verified + mismatched`. A mismatch includes a blank value. Example lists contain at most five one-based data record numbers per category. A quoted multiline record counts once.
+- A nonempty, fully verified batch exits 0. Review findings or an empty source return `review` and exit 1. Invalid columns or malformed input return `problem` and exit 1. No joined file is written.
+
+[Run the interactive exercise](https://benwolf21.github.io/imports/) · [Inspect the tests](../tests/test_assignment_check.py)
+
 ## Check the files before exporting
 
 With Convert Flower installed, run the following in a new empty directory. These commands create two fictional inputs.
