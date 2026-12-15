@@ -87,6 +87,12 @@ Choose **Privacy → See hidden data**. The preview shows up to 30 fields. It pu
 
 [Browser regression test](tests/browser-metadata.mjs) · With the local app running, Chrome and Playwright Core available, run `node tests/browser-metadata.mjs 8765`. It uses fictional metadata to check long lists, nested fields and ordinary conversion results on narrow and wide screens.
 
+## Why did the training captions move over a button?
+
+An earlier time shift dropped WebVTT positioning. To move a subtitle track one second earlier, use `convert-flower video subtitle_shift training.vtt shift=-1`. The new VTT copy keeps cue IDs, placement, styles, regions and translator notes. Review those notes before sharing the file. SRT conversion does not carry WebVTT layout.
+
+Open the shifted copy alongside the video. Check the first caption, any text that appears word by word and the last caption. Words already revealed by time zero appear immediately. Captions that ended before playback began are counted as dropped. [Regression cases](tests/test_captions.py) cover positioning, French text and timing inside a cue.
+
 ## Keyboard controls
 
 Tab through the flower or use the arrow keys to move between available tools. Home and End jump to the first and last available tools. Enter or Space opens the selected tool. Tab through the options and start the conversion. After it finishes, Tab reaches the download link. Clear selection returns focus to the file picker.

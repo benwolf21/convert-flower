@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Video Toolbox: make clearly named copies beside the original using ffmpeg."""
+from dataclasses import dataclass
 import json
 import math
 import os
@@ -63,14 +64,25 @@ def _ms(h, m, sec, frac):
     return ((int(h or 0) * 60 + int(m)) * 60 + int(sec)) * 1000 + int(frac.ljust(3, "0"))
 
 
-def read_cues(text):
-    cues = []
+@dataclass(frozen=True)
+class Caption:
+    start: int
+    end: int
+    body: str
+    identifier: str
+    settings: str
+
+
+def caption_blocks(text):
+    """Yield timed captions and keep untimed WebVTT blocks in source order."""
     normalized = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     for n, block in enumerate(re.split(r"\n\s*\n", normalized), 1):
         lines = block.split("\n")
         if re.match(r"^(NOTE|STYLE|REGION)(?:\s|$)", lines[0]) and "-->" not in lines[0]:
+            yield block
             continue
         if n == 1 and lines[0].startswith("WEBVTT") and "-->" not in block:
+            yield block
             continue
         if not block:
             continue
@@ -85,8 +97,15 @@ def read_cues(text):
         if (any(int(g[k]) >= 60 for k in (1, 2, 5, 6)) or end <= start
                 or not body.strip() or any(STAMP.match(line.strip()) for line in lines[i + 1:])):
             raise ValueError(error)
-        cues.append((start, end, body))
-    return cues
+        yield Caption(start, end, body, lines[0] if i else "", found.string[found.end():])
+
+
+def cue_values(blocks):
+    return [(c.start, c.end, c.body) for c in blocks if isinstance(c, Caption)]
+
+
+def read_cues(text):
+    return cue_values(caption_blocks(text))
 
 
 def stamp(ms, comma):
@@ -95,6 +114,38 @@ def stamp(ms, comma):
     m, rest = divmod(rest, 60000)
     sec, milli = divmod(rest, 1000)
     return "%02d:%02d:%02d%s%03d" % (h, m, sec, "," if comma else ".", milli)
+
+
+INLINE_TIME = re.compile(r"<(?:(\d{2,}):)?([0-5]\d):([0-5]\d)\.(\d{3})>")
+
+
+def shift_vtt(blocks, delta):
+    output = []
+    for block in blocks:
+        if isinstance(block, str):
+            output.append(block)
+            continue
+        if block.end + delta <= 0:
+            continue
+        start = max(0, block.start + delta)
+        timing = f"{stamp(start, False)} --> {stamp(block.end + delta, False)}{block.settings}"
+        previous = block.start
+
+        def move_marker(match):
+            nonlocal previous
+            time = _ms(*match.groups())
+            if not previous < time < block.end:
+                raise ValueError("Inline timestamps must increase inside their caption.")
+            previous = time
+            # Already visible at the clipped start. Keep the words, omit the marker.
+            return "<" + stamp(time + delta, False) + ">" if time + delta > start else ""
+
+        body = INLINE_TIME.sub(move_marker, block.body)
+        prefix = block.identifier + "\n" if block.identifier else ""
+        output.append(prefix + timing + "\n" + body)
+    if not isinstance(blocks[0], str) or not blocks[0].startswith("WEBVTT"):
+        output.insert(0, "WEBVTT")
+    return "\n\n".join(output) + "\n"
 
 
 def write_cues(cues, vtt):
@@ -108,7 +159,8 @@ def subtitles(args):
     source = Path(args["path"]).expanduser().resolve(strict=True)
     if not source.is_file() or source.suffix.lower() not in (".srt", ".vtt") or source.stat().st_size > 5_000_000:
         raise ValueError("Choose a .srt or .vtt subtitle file of at most 5 MB.")
-    cues = read_cues(source.read_text(encoding="utf-8-sig"))
+    blocks = list(caption_blocks(source.read_text(encoding="utf-8-sig")))
+    cues = cue_values(blocks)
     if not cues:
         raise ValueError("No subtitle cues were found in this file.")
     action = args.get("action")
@@ -138,7 +190,8 @@ def subtitles(args):
     with tempfile.TemporaryDirectory(prefix=".video-toolbox-", dir=source.parent) as tmp:
         suffix = ".vtt" if vtt else ".srt"
         staged = Path(tmp) / ("output" + suffix)
-        staged.write_text(write_cues(kept, vtt), encoding="utf-8")
+        text = shift_vtt(blocks, delta) if action == "subtitle_shift" and vtt else write_cues(kept, vtt)
+        staged.write_text(text, encoding="utf-8")
         output = publish(staged, source, label, suffix)
     return {"status": "completed", "outputs": [output], "summary": note + " New file saved; the original is unchanged."}
 
