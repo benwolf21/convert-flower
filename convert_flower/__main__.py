@@ -46,6 +46,9 @@ def main(argv=None):
     sub.add_parser('petals', help='list the petals and what each can do')
     p = sub.add_parser('identify', help='say what a file really is, whatever its name claims')
     p.add_argument('file')
+    p = sub.add_parser('compare-json', help='save a JSON change report beside the first file')
+    p.add_argument('before')
+    p.add_argument('after')
     p = sub.add_parser('check-join', help='check for one lookup match per CSV or TSV record',
                        description='Check a nonempty source against a lookup table without exporting rows.')
     p.add_argument('source')
@@ -68,6 +71,14 @@ def main(argv=None):
         for petal in petals.PETALS:
             print('%-12s %s' % (petal['id'], ', '.join(a['id'] for a in petal['actions'])))
         return 0
+    if args.command == 'compare-json':
+        from . import data
+        result = data.run(dict(action='compare_json', path=args.before, other=args.after))
+        if result['status'] == 'completed':
+            details = result['details']
+            details['reported_changes'] = len(details.pop('changes'))
+        print(json.dumps(result, indent=2))
+        return 0 if result['status'] == 'completed' else 1
     if args.command == 'check-join':
         from . import data
         result = data.run(dict(action='check_join', path=args.source, other=args.lookup,
