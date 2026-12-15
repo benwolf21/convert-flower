@@ -1,14 +1,20 @@
-<p align="center">
-  <img src="docs/hero.png" alt="Convert Flower: the flower page showing the hidden GPS position, camera and date inside a photo" width="100%">
-</p>
-
 # Convert Flower
 
 [![Tests](https://github.com/benwolf21/convert-flower/actions/workflows/tests.yml/badge.svg)](https://github.com/benwolf21/convert-flower/actions/workflows/tests.yml)
 
-Drop in a file, see what it really is, and turn it into what you need.
+Convert Flower checks and converts files on your computer.
 
-Convert Flower is a file converter that runs on your own computer. You drop a file in the heart of the flower and it reads the file's real contents first, whatever its name says. Then the petals that can work with that file open: Images, Video, Audio, Archives, Text & data, Documents and Privacy. The browser works on a temporary local copy. Download each result you want to keep. The command line saves new audio exports beside the original. Processing stays on your computer.
+**[Try a customer import in your browser](https://benwolf21.github.io/imports/)** · [Essayer en français](https://benwolf21.github.io/imports/#fr)
+
+Three customer requests go in. Three rows come out. Why would one customer still be waiting for help? In this practice exercise, two contacts share account `002`. Check the customer’s directory and change West to `003`. Each request should now reach exactly one contact.
+
+[Check for missing orders with the command line](docs/reconcile.md#reproduce-the-mismatch)
+
+<p align="center">
+  <img src="docs/hero.png" alt="Convert Flower: the flower page showing the hidden GPS position, camera and date inside a photo" width="100%">
+</p>
+
+You drop a file in the heart of the flower and it reads the file's real contents first, whatever its name says. Then the petals that can work with that file open: Images, Video, Audio, Archives, Text & data, Documents and Privacy. The browser works on a temporary local copy. Download each result you want to keep. The command line saves new audio exports beside the original. Processing stays on your computer.
 
 ## The problem
 
