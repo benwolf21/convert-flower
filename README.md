@@ -47,6 +47,18 @@ Cleanup compares entire rows after whitespace and selected field cleanup. It kee
 
 An inner join can drop an order and repeat another one. In this [customer import exercise](docs/reconcile.md), a duplicate contact hides a missing match. Run `convert-flower check-join orders.csv contacts.csv --key account` to locate missing or ambiguous matches before creating an export.
 
+## Did an API response change after a release?
+
+Save two JSON responses locally and run `convert-flower compare-json before.json after.json`. The command writes a new report beside the first file. Keep the report private if either input contains customer data. It includes changed values.
+
+For example, if a reading changes from `1e-400` to `0.0`, the report now flags the change. Converting both numbers to ordinary floating point used to hide it. **Tidy JSON** also preserves the decimal value.
+
+- Check `details.equal` in the command output. Exit code zero means the comparison completed, including when the responses differ.
+- Check `details.truncated` before treating the report as complete. The report lists up to 10,000 changes.
+- Object key order is ignored. A changed array appears as one replacement. Integers, decimals, strings and booleans stay distinct. Decimal spellings such as `1.00` and `1e0` compare equal.
+
+[Run the regression cases](tests/test_json_review.py) with `python -m pytest -q tests/test_json_review.py`.
+
 ## Why did two different readings export as the same number?
 
 An older JSON to CSV export rounded both `9007199254740992.0` and `9007199254740993.0` to the first value. The row count still matched. The converter now copies the original number text, including trailing zeros and exponent notation, into the CSV.

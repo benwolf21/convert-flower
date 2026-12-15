@@ -2,7 +2,7 @@
 from contextlib import closing, contextmanager
 import csv
 import datetime
-from decimal import Decimal, localcontext
+from decimal import Decimal, InvalidOperation
 import io
 import json
 import math
@@ -62,24 +62,49 @@ def json_data(path, *, numbers_as_text=False):
         int(token)  # Preserve the runtime's integer digit limit.
         return token
 
-    def decimal_text(token):
-        # Preserve the source spelling for CSV, including trailing zeros and
-        # exponents. Check the existing overflow policy without exporting a float.
+    def decimal_value(token):
+        # Retain the existing overflow policy, but never use the rounded float as data.
         if not math.isfinite(float(token)):
             raise ValueError('JSON number exceeds the supported range.')
-        return token
+        if numbers_as_text:
+            return token
+        try:
+            return Decimal(token)
+        except InvalidOperation as error:
+            raise ValueError('JSON exponent exceeds the supported range.') from error
 
-    result = json.loads(read_text(path), object_pairs_hook=pairs, parse_constant=number,
-                        parse_int=integer_text if numbers_as_text else int,
-                        parse_float=decimal_text if numbers_as_text else float)
-    # Reject exponent overflow as well as literal NaN / Infinity.
-    json.dumps(result, allow_nan=False)
-    return result
+    return json.loads(read_text(path), object_pairs_hook=pairs, parse_constant=number,
+                      parse_int=integer_text if numbers_as_text else int, parse_float=decimal_value)
+
+
+def json_chunks(value, indent=''):
+    """Stream containers so exact decimals remain JSON numbers, never quoted strings."""
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            raise ValueError('Nonfinite JSON number.')
+        token = str(value)
+        # Decimal('1e0') prints as 1. Keep it distinct from integer 1 on reload.
+        yield token if '.' in token or 'E' in token else token + '.0'
+    elif isinstance(value, (list, dict)):
+        mapping = isinstance(value, dict)
+        yield '{' if mapping else '['
+        child = indent + '  '
+        for index, item in enumerate(value):
+            yield (',\n' if index else '\n') + child
+            if mapping:
+                yield json.dumps(item, ensure_ascii=False) + ': '
+                item = value[item]
+            yield from json_chunks(item, child)
+        if value:
+            yield '\n' + indent
+        yield '}' if mapping else ']'
+    else:
+        yield json.dumps(value, ensure_ascii=False, allow_nan=False)
 
 
 def encoded(value):
     chunks = []; total = 1
-    for chunk in json.JSONEncoder(ensure_ascii=False, allow_nan=False, indent=2).iterencode(value):
+    for chunk in json_chunks(value):
         total += len(chunk.encode('utf-8'))
         if total > MAX_OUTPUT_BYTES: raise ValueError('The output exceeds 16 MiB; choose a smaller input.')
         chunks.append(chunk)
@@ -108,6 +133,17 @@ def publish_staged(source, label, suffix, staged):
     raise ValueError('Too many existing output names.')
 
 
+def same_json(left, right):
+    # Python considers True, 1 and Decimal('1.0') equal, even inside arrays.
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, list):
+        return len(left) == len(right) and all(same_json(a, b) for a, b in zip(left, right))
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(same_json(left[k], right[k]) for k in left)
+    return left == right
+
+
 def compare(before, after):
     changes = []
     truncated = [False]
@@ -129,7 +165,7 @@ def compare(before, after):
                     truncated[0] = True
                     break
                 changes.append(change)
-        elif type(old) is not type(new) or old != new or (isinstance(old, list) and json.dumps(old, sort_keys=True) != json.dumps(new, sort_keys=True)):
+        elif not same_json(old, new):
             changes.append({'op': 'replace', 'path': pointer, 'before': old, 'after': new})
     walk(before, after, '')
     return {'equal': before == after and type(before) is type(after) and not changes,
