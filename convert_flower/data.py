@@ -291,6 +291,11 @@ class TableOutput:
         return self.output.write(text)
 
 
+def _join_key(value):
+    """Use the empty-key sentinel for whitespace only. Keep populated IDs exact."""
+    return value if value.strip() else ''
+
+
 def check_join(path, other, args, folder):
     """Require one lookup row per source record without expanding the join."""
     with table_stream(path, args.get('delimiter')) as (headers, rows), \
@@ -320,7 +325,7 @@ def check_join(path, other, args, folder):
         db.executemany('INSERT INTO counts VALUES (?, 1, ?) '
                        'ON CONFLICT(key) DO UPDATE SET n=n+1, candidate=NULL',
                        ((row[right], row[actual_index] if verify else None)
-                        for row in contacts if row[right] and (not verify or row[right].strip())))
+                        for row in contacts if _join_key(row[right])))
         details = dict(records=0, unique_match=0, missing=0, ambiguous=0,
                        missing_examples=[], ambiguous_examples=[])
         if verify:
@@ -372,7 +377,8 @@ def join_tables(path, other, args, output, folder):
         database.executescript('PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE; PRAGMA cache_size=-4096; CREATE TABLE right_rows (position INTEGER PRIMARY KEY, key TEXT, cells TEXT); CREATE TABLE left_keys (key TEXT PRIMARY KEY);')
         left_column, right_column = left_headers.index(key), right_headers.index(other_key)
         database.executemany('INSERT INTO right_rows VALUES (?,?,?)',
-            ((index, row[right_column], json.dumps(row, ensure_ascii=False)) for index, row in enumerate(right)))
+            ((index, _join_key(row[right_column]), json.dumps(row, ensure_ascii=False))
+             for index, row in enumerate(right)))
         database.execute('CREATE INDEX right_keys ON right_rows(key,position)')
         if not expand and database.execute("SELECT 1 FROM right_rows WHERE key != '' GROUP BY key HAVING COUNT(*) > 1 LIMIT 1").fetchone():
             raise ValueError('Duplicate join keys would multiply rows; explicit expansion is required.')
@@ -404,7 +410,7 @@ def join_tables(path, other, args, output, folder):
         insert_key = ('INSERT OR IGNORE' if expand else 'INSERT') + ' INTO left_keys VALUES (?)'
         for row in left:
             left_rows += 1
-            value = row[left_column]
+            value = _join_key(row[left_column])
             matches = 0
             if value:
                 try:

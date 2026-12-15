@@ -10,6 +10,21 @@ A shop needs one contact per order. The export has three rows, just like the ord
 
 **Hold the import.** Confirm which contact belongs to B and obtain a verified contact for C. Picking the first match could send the order to the wrong location.
 
+## When two blank account numbers look like a match
+
+An order and a contact both have two spaces in the account column. An earlier version of the basic check reported a match. The recipient check flagged a missing account. The difference could attach an unrelated contact to the order.
+
+| Account on order | Account on contact | Result |
+| --- | --- | --- |
+| Two spaces | Two spaces | Missing account. Hold the order. |
+| One tab | One tab | Missing account. Hold the order. |
+| `" 01"` | `"01"` | Different IDs. Confirm whether the space belongs there. |
+| `"01"` | `"01"` | Matching ID. Check the intended recipient separately. |
+
+Both checks and all four export modes now treat whitespace-only IDs as missing. Repeating a blank ID never creates extra pairs, even with duplicate expansion enabled. When a join keeps an unmatched row, its original account text stays intact.
+
+Run `python -m pytest -q tests/test_assignment_check.py tests/test_join_reconciliation.py` to check the reports and exported cells.
+
 ## Catch a swap that passes the count check
 
 A support team has already confirmed the intended recipient for each ticket. During migration, East and West trade account numbers. Both still have exactly one match.
@@ -32,7 +47,7 @@ convert-flower check-join tickets.csv contacts.csv --key account --expected-colu
 The expected column must come from an independent record. Copying the destination into both columns would hide the error. For real imports, use stable recipient IDs when names are shared. The check covers source records, so unused contacts in the lookup do not block it.
 
 - Each source record must have one lookup row. Zero matches count as missing. Multiple matches count as ambiguous, even if the contacts agree.
-- With both flags, a blank or whitespace-only key counts as missing. Among unique matches, both comparison values must be nonblank and exactly equal. Case, leading zeros, accents and surrounding spaces matter.
+- A blank or whitespace-only key counts as missing. For a unique match to pass the recipient check, both comparison values must be nonblank and exactly equal. Case, leading zeros, accents and surrounding spaces matter.
 - `unique_match = verified + mismatched`. A mismatch includes a blank value. Example lists contain at most five one-based data record numbers per category. A quoted multiline record counts once.
 - A nonempty, fully verified batch exits 0. Review findings or an empty source return `review` and exit 1. Invalid columns or malformed input return `problem` and exit 1. No joined file is written.
 
@@ -81,6 +96,6 @@ Expect three matched pairs, **one unmatched left row** and zero unmatched right 
 
 For this exercise, assume the shop confirms East belongs to 002 and West belongs to 003. Change `002,West` to `003,West`, remove `, expand_duplicates=True` and run again. The export still has three rows. This time the order column reads A, B, C and both unmatched counts are zero.
 
-The [SQLite join](../convert_flower/data.py) compares exact text. Leading zeros and spaces matter. Empty keys never match. Counts measure coverage only. A correctly formatted but incorrect account ID can still match, so check the assignments against the source records.
+The [SQLite join](../convert_flower/data.py) compares exact text. Leading zeros and spaces matter. Empty and whitespace-only keys never match. Counts measure coverage only. A correctly formatted but incorrect account ID can still match, so check the assignments against the source records.
 
 Run `python -m pytest -q tests/test_join_reconciliation.py` for left, right, inner and full joins, including repeated keys on both sides and empty tables.
