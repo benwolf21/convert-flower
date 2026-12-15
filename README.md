@@ -41,6 +41,10 @@ Demo,North,+44 202 555 0100
 
 Expect **three rows kept and one duplicate removed**. The first two rows differ only in phone formatting. The other rows change the hotel or country prefix. Check the saved copy against the original before importing it.
 
+If a pickup note spans several lines, Clean CSV keeps the line breaks and indentation. A two-line address stays separate from a one-line version even if the name and phone number match.
+
+The report shows up to five duplicate matches without displaying customer details. “3 matches 1” means the third nonblank record repeats the first. Count each customer entry once, even when a note spans several lines. Skip the header.
+
 Cleanup compares entire rows after whitespace and selected field cleanup. It keeps the first phone spelling, preserves a leading `+`, and compares extensions literally. Case differences in ticket IDs count. Recognized email fields still lowercase addresses. Run `python -m pytest -q tests/test_contact_cleanup.py` to reproduce these checks.
 
 ## Three orders went in and three came out. Why is one missing?
