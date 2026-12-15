@@ -530,6 +530,9 @@ def phone_key(value):
     return value
 
 
+LINE_BREAK = re.compile(r'[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]')
+
+
 def clean_csv(path, args):
     delimiter = args.get('delimiter') or ('\t' if path.suffix.lower() == '.tsv' else ',')
     if delimiter not in (',', '\t', ';'):
@@ -552,33 +555,41 @@ def clean_csv(path, args):
     writer = csv.writer(output, delimiter=delimiter, lineterminator=RECORD_END)
     writer.writerow(headers)
     count = blanks = duplicates = emails = 0
-    seen = set()
+    first_record = {}
+    duplicate_examples = []
     email_columns = {i for i, h in enumerate(headers) if EMAIL_HEADER.fullmatch(h)}
     phone_columns = {i for i, h in enumerate(headers) if PHONE_HEADER.fullmatch(h)}
     for row in reader:
         if not row or not any(value.strip() for value in row):
             blanks += 1
             continue
-        if count >= MAX_ROWS:
+        record = count + duplicates + 1
+        if record > MAX_ROWS:
             raise ValueError('The table exceeds 100,000 rows.')
         if len(row) != len(headers):
             raise ValueError('Row %d has a different number of fields than its headers.' % reader.line_num)
-        row = [value.strip() for value in row]
+        # A quoted cell may contain multiple address or instruction lines.
+        # Preserve it verbatim before comparing rows, including indentation.
+        row = [value if LINE_BREAK.search(value) else re.sub(r'\s{2,}', ' ', value.strip())
+               for value in row]
         for column in dates:
+            row[column] = row[column].strip()
             if row[column]:
                 row[column] = datetime.datetime.strptime(row[column], date_format).date().isoformat()
-        row = [re.sub(r'\s{2,}', ' ', value) for value in row]
         for column in email_columns:
             if re.fullmatch(r'[^@\s]+@[^@\s]+', row[column]) and row[column] != row[column].lower():
                 row[column] = row[column].lower(); emails += 1
         key = tuple(phone_key(value) if i in phone_columns else value for i, value in enumerate(row))
-        if key in seen:
+        if key in first_record:
             duplicates += 1
+            if len(duplicate_examples) < 5:
+                duplicate_examples.append(f"{record} matches {first_record[key]}")
             continue
-        seen.add(key)
+        first_record[key] = record
         writer.writerow(row)
         count += 1
     return output.getvalue(), {'rows_kept': count, 'empty_rows_removed': blanks, 'duplicate_rows_removed': duplicates,
+                              'duplicate_examples': duplicate_examples,
                               'emails_lowercased': emails,
                               'headers_renamed': [old + ' → ' + new for old, new in zip(original, headers) if old != new],
                               'dates_normalized': list(columns)}
