@@ -81,3 +81,15 @@ def test_assignment_needs_a_nonblank_account(tmp_path, capsys):
     result = report(tmp_path, capsys, '  ,N\n 001,N\n', '  \tN\n 001\tN\n')
     assert result['details']['missing_examples'] == [1]
     assert result['details']['verified'] == 1
+
+
+@pytest.mark.parametrize('options', [[], None])
+def test_coverage_and_recipient_checks_agree_on_blank_accounts(tmp_path, capsys, options):
+    tickets = '  ,PRIVATE\n\u00a0,PRIVATE\n"\t",PRIVATE\n 01,North\n01,East\n'
+    directory = '  \tPRIVATE\n\u00a0\tPRIVATE\n"\t"\tPRIVATE\n 01\tNorth\n01\tEast\n'
+    result = report(tmp_path, capsys, tickets, directory, options)
+    assert result['status'] == 'review'
+    assert result['details']['missing_examples'] == [1, 2, 3]
+    assert result['details']['unique_match'] == 2
+    if options is None:
+        assert result['details']['verified'] == 2

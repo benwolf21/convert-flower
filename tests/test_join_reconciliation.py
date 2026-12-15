@@ -62,3 +62,24 @@ def test_summary_discloses_dropped_rows_without_listing_keys(tmp_path):
     assert 'Unmatched left: 1' in result['summary']
     assert 'Unmatched right: 1' in result['summary']
     assert all(key not in result['summary'] for key in ['A001', 'B002', 'C003'])
+
+
+@pytest.mark.parametrize('kind', ['left', 'inner', 'right', 'full'])
+@pytest.mark.parametrize('expand', [False, True])
+def test_whitespace_accounts_never_route_orders_to_contacts(tmp_path, kind, expand):
+    # Blank IDs are independent even when repeated. Preserve every original cell.
+    keys = ['  ', '  ', '\u00a0', '\t', '\r\n', ' 01', '01', '01 ']
+    result = reconcile(tmp_path, keys, keys, kind, expand)
+    assert result['status'] == 'completed', result
+    details = result['details']
+    assert details['matched_pairs'] == 3
+    assert details['unmatched_left'] == details['unmatched_right'] == 5
+    with Path(result['output']).open(encoding='utf-8', newline='') as stream:
+        rows = list(csv.reader(stream))[1:]
+    expected = []
+    if kind in ('left', 'full'):
+        expected.extend([key, str(i), '', ''] for i, key in enumerate(keys[:5]))
+    expected.extend([keys[i], str(i), keys[i], str(i)] for i in range(5, 8))
+    if kind in ('right', 'full'):
+        expected.extend([key, '', key, str(i)] for i, key in enumerate(keys[:5]))
+    assert rows == expected
