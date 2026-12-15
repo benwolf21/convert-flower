@@ -123,3 +123,30 @@ def test_spreadsheet_download_preserves_cells(request_local, extension, delimite
         assert all(cell.get('t') == 'inlineStr' for cell in cells)
         actual.append([cell.find('s:is/s:t', ns).text or '' for cell in cells])
     assert actual == rows
+
+
+def test_json_download_keeps_distinct_decimal_values(request_local):
+    import csv
+    import io
+
+    # Keep literal JSON tokens here. A float fixture would round before upload.
+    source = (b'[{"id":"001","reading":9007199254740992.0,"offset":-0,"active":true},'
+              b'{"id":"002","reading":9007199254740993.0,"offset":1e-400,"active":false},'
+              b'{"id":"003","reading":0.10000000000000001,"offset":-2.500E+02,"active":null},'
+              b'{"id":"004","reading":12.30,"offset":"001.50"}]')
+    status, _, raw = request_local('POST', '/api/upload', source, {'X-Filename': 'readings.json'})
+    assert status == 200
+    item = json.loads(raw)
+    body = dict(token=item['token'], name=item['name'], petal='data', action='json_to_csv')
+    status, _, result = request_local('POST', '/api/run', json.dumps(body))
+    assert status == 200
+    output, = json.loads(result)['files']
+    status, _, content = request_local('GET', output['url'])
+    assert status == 200
+    assert list(csv.reader(io.StringIO(content.decode('utf-8'), newline=''))) == [
+        ['id', 'reading', 'offset', 'active'],
+        ['001', '9007199254740992.0', '-0', 'true'],
+        ['002', '9007199254740993.0', '1e-400', 'false'],
+        ['003', '0.10000000000000001', '-2.500E+02', ''],
+        ['004', '12.30', '001.50', ''],
+    ]

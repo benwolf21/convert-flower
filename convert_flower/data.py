@@ -5,6 +5,7 @@ import datetime
 from decimal import Decimal, localcontext
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -47,7 +48,7 @@ def read_text(path):
     return data.decode('utf-8-sig')
 
 
-def json_data(path):
+def json_data(path, *, numbers_as_text=False):
     def pairs(rows):
         result = {}
         for key, value in rows:
@@ -57,7 +58,20 @@ def json_data(path):
         return result
     def number(value):
         raise ValueError('Nonfinite JSON number: ' + value)
-    result = json.loads(read_text(path), object_pairs_hook=pairs, parse_constant=number)
+    def integer_text(token):
+        int(token)  # Preserve the runtime's integer digit limit.
+        return token
+
+    def decimal_text(token):
+        # Preserve the source spelling for CSV, including trailing zeros and
+        # exponents. Check the existing overflow policy without exporting a float.
+        if not math.isfinite(float(token)):
+            raise ValueError('JSON number exceeds the supported range.')
+        return token
+
+    result = json.loads(read_text(path), object_pairs_hook=pairs, parse_constant=number,
+                        parse_int=integer_text if numbers_as_text else int,
+                        parse_float=decimal_text if numbers_as_text else float)
     # Reject exponent overflow as well as literal NaN / Infinity.
     json.dumps(result, allow_nan=False)
     return result
@@ -408,7 +422,7 @@ def large_table_action(path, args):
 
 
 def json_to_csv(path):
-    rows=json_data(path)
+    rows=json_data(path, numbers_as_text=True)
     if not isinstance(rows,list) or not rows or len(rows)>MAX_ROWS or any(not isinstance(row,dict) for row in rows):
         raise ValueError('CSV export needs a nonempty JSON array of objects with at most 100,000 rows.')
     headers=[];seen=set()
