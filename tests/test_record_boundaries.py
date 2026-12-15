@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from convert_flower import data, petals
+from convert_flower import data, petals, structured
 
 
 def rows(result, delimiter=','):
@@ -46,3 +46,40 @@ def test_join_retains_record_boundaries_on_both_sides(tmp_path):
     result = data.run(dict(action='join_tables', path=str(left), other=str(right), key='id'))
     assert rows(result) == [['id', 'room', 'note'], ['001', 'floor\rthree', 'north\rdesk'],
                             ['002', 'lobby', '']]
+
+
+@pytest.mark.parametrize('reference,separator', [
+    ('&#13;', '\r'), ('&#10;', '\n'), ('&#13;&#10;', '\r\n'),
+])
+def test_xml_ticket_round_trip_preserves_mixed_content(tmp_path, reference, separator):
+    source = tmp_path / 'ticket.xml'
+    original = (
+        f'<ticket xmlns="urn:desk" note="a{reference}b">'
+        f'Entrée{reference}deux<reply>Desk{reference}B</reply>'
+        f'Next{reference}step &amp;#13;</ticket>'
+    ).encode()
+    source.write_bytes(original)
+
+    def convert(action, path):
+        result = petals.run('data', action, path)
+        assert result['status'] == 'completed', result
+        return Path(result['output'])
+
+    first = convert('xml_to_json', source)
+    expected = json.loads(first.read_bytes())
+    assert expected['attributes']['note'] == 'a' + separator + 'b'
+    assert expected['text'] == 'Entrée' + separator + 'deux'
+    reply, = expected['children']
+    assert reply['text'] == 'Desk' + separator + 'B'
+    assert reply['tail'] == 'Next' + separator + 'step &#13;'
+
+    exported = convert('json_to_xml', first)
+    restored = convert('xml_to_json', exported)
+    assert json.loads(restored.read_bytes()) == expected
+    assert source.read_bytes() == original
+
+
+def test_xml_trailing_document_whitespace_stays_outside_the_root():
+    tree = structured.xml_read('<ticket>Line&#13;B</ticket>')
+    tree['tail'] = '\r\n'
+    assert structured.xml_write(tree) == '<ticket>Line&#13;B</ticket>\r\n\n'

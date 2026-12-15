@@ -205,7 +205,11 @@ def xml_write(value):
     root = node(json_value(value))
     if root.tail and root.tail.strip():
         raise ValueError('The XML root cannot have trailing text.')
-    text = ET.tostring(root, encoding='unicode') + '\n'
+    # Whitespace outside the root must stay literal, never an entity.
+    suffix, root.tail = root.tail or '', None
+    # XML parsers normalize literal CR and CRLF to LF in text and tails.
+    # Escape CR after serialization so a user's literal '&#13;' stays text.
+    text = ET.tostring(root, encoding='unicode').replace('\r', '&#13;') + suffix + '\n'
     xml_read(text)
     return text
 
