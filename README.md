@@ -47,6 +47,14 @@ Cleanup compares entire rows after whitespace and selected field cleanup. It kee
 
 An inner join can drop an order and repeat another one. In this [customer import exercise](docs/reconcile.md), a duplicate contact hides a missing match. Run `convert-flower check-join orders.csv contacts.csv --key account` to locate missing or ambiguous matches before creating an export.
 
+## Why did two different readings export as the same number?
+
+An older JSON to CSV export rounded both `9007199254740992.0` and `9007199254740993.0` to the first value. The row count still matched. The converter now copies the original number text, including trailing zeros and exponent notation, into the CSV.
+
+If two readings look identical, open the CSV in a text editor and compare the cells against the original JSON. If the file is accurate, import the column as **Text** in your spreadsheet. If the CSV already lost digits, export again from the original JSON. An existing rounded CSV cannot recover them.
+
+[The download test](tests/test_web.py) uploads four synthetic readings through the local API and compares every downloaded field. Run it with `python -m pytest -q tests/test_web.py -k distinct_decimal`.
+
 ## Why did one order turn into two rows?
 
 A pickup note copied from another system can contain a carriage return. Earlier exports left that character unquoted when it appeared by itself. A CSV reader could then treat the second half of the note as another record.
